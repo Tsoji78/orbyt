@@ -1,0 +1,93 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`BottomSheet matches snapshot 1`] = `
+<RNCSafeAreaProvider
+  onInsetsChange={[Function]}
+  style={
+    [
+      {
+        "flex": 1,
+      },
+      undefined,
+    ]
+  }
+>
+  <View
+    className="flex-row items-center justify-between px-5 pb-2"
+  >
+    <Text
+      accessibilityRole="header"
+      className="flex-1 font-semibold text-lg text-foreground"
+    >
+      Cancel this booking?
+    </Text>
+    <View
+      accessibilityLabel="Close"
+      accessibilityRole="button"
+      accessibilityState={
+        {
+          "busy": undefined,
+          "checked": undefined,
+          "disabled": undefined,
+          "expanded": undefined,
+          "selected": undefined,
+        }
+      }
+      accessibilityValue={
+        {
+          "max": undefined,
+          "min": undefined,
+          "now": undefined,
+          "text": undefined,
+        }
+      }
+      accessible={true}
+      className="-mr-2 h-11 w-11 items-center justify-center rounded-full active:bg-surface"
+      collapsable={false}
+      focusable={true}
+      onBlur={[Function]}
+      onClick={[Function]}
+      onFocus={[Function]}
+      onResponderGrant={[Function]}
+      onResponderMove={[Function]}
+      onResponderRelease={[Function]}
+      onResponderTerminate={[Function]}
+      onResponderTerminationRequest={[Function]}
+      onStartShouldSetResponder={[Function]}
+    >
+      <Text
+        className="text-2xl text-foreground-muted"
+      >
+        ×
+      </Text>
+    </View>
+  </View>
+  <View
+    className="px-5"
+  >
+    <Text>
+      Body
+    </Text>
+  </View>
+</RNCSafeAreaProvider>
+`;
+
+exports[`OfflineBanner matches snapshot (visible view) 1`] = `
+<View
+  accessibilityLabel="You're offline. We'll keep trying and sync when you're back."
+  accessibilityLiveRegion="assertive"
+  accessibilityRole="alert"
+  accessible={true}
+  className="flex-row items-center gap-2 bg-foreground px-4 py-2.5"
+  pointerEvents="none"
+>
+  <View
+    className="h-2 w-2 rounded-full bg-warning"
+  />
+  <Text
+    className="flex-1 font-medium text-sm text-background"
+  >
+    You're offline. We'll keep trying and sync when you're back.
+  </Text>
+</View>
+`;

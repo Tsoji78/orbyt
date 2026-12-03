@@ -1,6 +1,7 @@
 // Generates placeholder brand PNGs (an "O" ring with an orbiting dot) with no dependencies.
 // Usage: node scripts/generate-placeholder-assets.mjs
 // TODO(brand): replace with real artwork; keep the same file names/sizes.
+import { Buffer } from 'node:buffer';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

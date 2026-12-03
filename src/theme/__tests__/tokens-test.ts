@@ -47,5 +47,9 @@ describe('tokens', () => {
     expect(contrast(c.foreground, c.background)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(c['foreground-muted'], c.background)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(c['primary-foreground'], c.primary)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(c['danger-foreground'], c.danger)).toBeGreaterThanOrEqual(4.5);
+    // non-text UI (stars, borders of focused inputs) needs 3:1
+    expect(contrast(c.rating, c.background)).toBeGreaterThanOrEqual(3);
+    expect(contrast(c.primary, c.background)).toBeGreaterThanOrEqual(3);
   });
 });

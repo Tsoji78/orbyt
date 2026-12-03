@@ -1,21 +1,16 @@
-import { router } from 'expo-router';
-
 import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
 import { useSession } from '@/stores/session';
 
-/** STUB: profile, NIN/selfie, emergency contact, permissions (see docs/ARCHITECTURE.md R1). */
+/**
+ * STUB: profile, NIN/selfie, emergency contact, permissions (see docs/ARCHITECTURE.md R1).
+ * No manual navigation: the Stack.Protected guards move the user once onboarding completes.
+ */
 export default function Onboarding() {
   const completeOnboarding = useSession((s) => s.completeOnboarding);
   return (
     <Screen title="Set up your profile" subtitle="Name, photo, ID check and emergency contact.">
-      <Button
-        label="Finish onboarding (stub)"
-        onPress={() => {
-          completeOnboarding();
-          router.replace('/');
-        }}
-      />
+      <Button label="Finish onboarding (stub)" onPress={completeOnboarding} />
     </Screen>
   );
 }

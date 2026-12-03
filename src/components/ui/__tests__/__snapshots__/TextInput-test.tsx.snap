@@ -1,0 +1,154 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`TextInput matches snapshot: default with hint 1`] = `
+<View
+  className="gap-1.5"
+>
+  <Text
+    accessibilityElementsHidden={true}
+    className="font-medium text-sm text-foreground"
+    importantForAccessibility="no-hide-descendants"
+  >
+    Full name
+  </Text>
+  <View
+    className="min-h-12 flex-row items-center rounded-md border bg-surface border-border"
+  >
+    <TextInput
+      accessibilityHint="As on your NIN"
+      accessibilityLabel="Full name"
+      accessibilityState={
+        {
+          "disabled": false,
+        }
+      }
+      aria-invalid={false}
+      className="min-h-12 flex-1 px-3 text-base text-foreground"
+      editable={true}
+      onBlur={[Function]}
+      onChangeText={[Function]}
+      onFocus={[Function]}
+      placeholderTextColor="#5F5975"
+      style={
+        {
+          "fontFamily": "Inter_400Regular",
+        }
+      }
+      value=""
+    />
+  </View>
+  <Text
+    accessibilityElementsHidden={true}
+    accessibilityLiveRegion="none"
+    className="text-sm text-foreground-muted"
+    importantForAccessibility="no-hide-descendants"
+  >
+    As on your NIN
+  </Text>
+</View>
+`;
+
+exports[`TextInput matches snapshot: error 1`] = `
+<View
+  className="gap-1.5"
+>
+  <Text
+    accessibilityElementsHidden={true}
+    className="font-medium text-sm text-foreground"
+    importantForAccessibility="no-hide-descendants"
+  >
+    Plate
+  </Text>
+  <View
+    className="min-h-12 flex-row items-center rounded-md border bg-surface border-danger"
+  >
+    <TextInput
+      accessibilityHint="Already registered"
+      accessibilityLabel="Plate"
+      accessibilityState={
+        {
+          "disabled": false,
+        }
+      }
+      aria-invalid={true}
+      className="min-h-12 flex-1 px-3 text-base text-foreground"
+      editable={true}
+      onBlur={[Function]}
+      onChangeText={[Function]}
+      onFocus={[Function]}
+      placeholderTextColor="#5F5975"
+      style={
+        {
+          "fontFamily": "Inter_400Regular",
+        }
+      }
+      value="ABJ"
+    />
+  </View>
+  <Text
+    accessibilityElementsHidden={false}
+    accessibilityLiveRegion="polite"
+    accessibilityRole="alert"
+    className="text-sm text-danger"
+    importantForAccessibility="auto"
+  >
+    Already registered
+  </Text>
+</View>
+`;
+
+exports[`TextInput matches snapshot: phone variant 1`] = `
+<View
+  className="gap-1.5"
+>
+  <Text
+    accessibilityElementsHidden={true}
+    className="font-medium text-sm text-foreground"
+    importantForAccessibility="no-hide-descendants"
+  >
+    Phone number
+  </Text>
+  <View
+    className="min-h-12 flex-row items-center rounded-md border bg-surface border-border"
+  >
+    <View
+      accessibilityElementsHidden={true}
+      className="h-full justify-center border-r border-border px-3"
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text
+        className="font-medium text-base text-foreground"
+      >
+        +
+        234
+      </Text>
+    </View>
+    <TextInput
+      accessibilityLabel="Phone number, Nigerian number after +234"
+      accessibilityState={
+        {
+          "disabled": false,
+        }
+      }
+      aria-invalid={false}
+      autoComplete="tel-national"
+      className="min-h-12 flex-1 px-3 text-base text-foreground"
+      editable={true}
+      keyboardType="phone-pad"
+      maxLength={20}
+      onBlur={[Function]}
+      onChangeText={[Function]}
+      onFocus={[Function]}
+      placeholder="803 123 4567"
+      placeholderTextColor="#5F5975"
+      style={
+        {
+          "fontFamily": "Inter_400Regular",
+        }
+      }
+      textContentType="telephoneNumber"
+      value="803 123 4567"
+    />
+  </View>
+</View>
+`;

@@ -1,0 +1,259 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`OTPInput matches snapshot: error 1`] = `
+<View
+  className="gap-2"
+>
+  <View
+    accessibilityState={
+      {
+        "busy": undefined,
+        "checked": undefined,
+        "disabled": false,
+        "expanded": undefined,
+        "selected": undefined,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={false}
+    className="relative flex-row justify-between gap-2"
+    collapsable={false}
+    focusable={true}
+    onBlur={[Function]}
+    onClick={[Function]}
+    onFocus={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+  >
+    <View
+      accessibilityElementsHidden={true}
+      className="h-14 min-w-11 flex-1 items-center justify-center rounded-md border-2 bg-surface border-danger"
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text
+        className="font-semibold text-2xl text-foreground"
+      >
+        1
+      </Text>
+    </View>
+    <View
+      accessibilityElementsHidden={true}
+      className="h-14 min-w-11 flex-1 items-center justify-center rounded-md border-2 bg-surface border-danger"
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text
+        className="font-semibold text-2xl text-foreground"
+      >
+        2
+      </Text>
+    </View>
+    <View
+      accessibilityElementsHidden={true}
+      className="h-14 min-w-11 flex-1 items-center justify-center rounded-md border-2 bg-surface border-danger"
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text
+        className="font-semibold text-2xl text-foreground"
+      />
+    </View>
+    <View
+      accessibilityElementsHidden={true}
+      className="h-14 min-w-11 flex-1 items-center justify-center rounded-md border-2 bg-surface border-danger"
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text
+        className="font-semibold text-2xl text-foreground"
+      />
+    </View>
+    <View
+      accessibilityElementsHidden={true}
+      className="h-14 min-w-11 flex-1 items-center justify-center rounded-md border-2 bg-surface border-danger"
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text
+        className="font-semibold text-2xl text-foreground"
+      />
+    </View>
+    <View
+      accessibilityElementsHidden={true}
+      className="h-14 min-w-11 flex-1 items-center justify-center rounded-md border-2 bg-surface border-danger"
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text
+        className="font-semibold text-2xl text-foreground"
+      />
+    </View>
+    <TextInput
+      accessibilityHint="Wrong code"
+      accessibilityLabel="Verification code, 6 digits"
+      accessibilityValue={
+        {
+          "text": "1 2",
+        }
+      }
+      aria-invalid={true}
+      autoComplete="sms-otp"
+      autoFocus={false}
+      caretHidden={true}
+      className="absolute inset-0 text-transparent"
+      contextMenuHidden={false}
+      editable={true}
+      keyboardType="number-pad"
+      onBlur={[Function]}
+      onChangeText={[Function]}
+      onFocus={[Function]}
+      style={
+        {
+          "opacity": 0.02,
+        }
+      }
+      textContentType="oneTimeCode"
+      value="12"
+    />
+  </View>
+  <Text
+    accessibilityLiveRegion="polite"
+    accessibilityRole="alert"
+    className="text-sm text-danger"
+  >
+    Wrong code
+  </Text>
+</View>
+`;
+
+exports[`OTPInput matches snapshot: partially filled 1`] = `
+<View
+  className="gap-2"
+>
+  <View
+    accessibilityState={
+      {
+        "busy": undefined,
+        "checked": undefined,
+        "disabled": false,
+        "expanded": undefined,
+        "selected": undefined,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={false}
+    className="relative flex-row justify-between gap-2"
+    collapsable={false}
+    focusable={true}
+    onBlur={[Function]}
+    onClick={[Function]}
+    onFocus={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+  >
+    <View
+      accessibilityElementsHidden={true}
+      className="h-14 min-w-11 flex-1 items-center justify-center rounded-md border-2 bg-surface border-border"
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text
+        className="font-semibold text-2xl text-foreground"
+      >
+        1
+      </Text>
+    </View>
+    <View
+      accessibilityElementsHidden={true}
+      className="h-14 min-w-11 flex-1 items-center justify-center rounded-md border-2 bg-surface border-border"
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text
+        className="font-semibold text-2xl text-foreground"
+      >
+        2
+      </Text>
+    </View>
+    <View
+      accessibilityElementsHidden={true}
+      className="h-14 min-w-11 flex-1 items-center justify-center rounded-md border-2 bg-surface border-border"
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text
+        className="font-semibold text-2xl text-foreground"
+      >
+        3
+      </Text>
+    </View>
+    <View
+      accessibilityElementsHidden={true}
+      className="h-14 min-w-11 flex-1 items-center justify-center rounded-md border-2 bg-surface border-border"
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text
+        className="font-semibold text-2xl text-foreground"
+      />
+    </View>
+    <View
+      accessibilityElementsHidden={true}
+      className="h-14 min-w-11 flex-1 items-center justify-center rounded-md border-2 bg-surface border-border"
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text
+        className="font-semibold text-2xl text-foreground"
+      />
+    </View>
+    <View
+      accessibilityElementsHidden={true}
+      className="h-14 min-w-11 flex-1 items-center justify-center rounded-md border-2 bg-surface border-border"
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Text
+        className="font-semibold text-2xl text-foreground"
+      />
+    </View>
+    <TextInput
+      accessibilityLabel="Verification code, 6 digits"
+      accessibilityValue={
+        {
+          "text": "1 2 3",
+        }
+      }
+      aria-invalid={false}
+      autoComplete="sms-otp"
+      autoFocus={false}
+      caretHidden={true}
+      className="absolute inset-0 text-transparent"
+      contextMenuHidden={false}
+      editable={true}
+      keyboardType="number-pad"
+      onBlur={[Function]}
+      onChangeText={[Function]}
+      onFocus={[Function]}
+      style={
+        {
+          "opacity": 0.02,
+        }
+      }
+      textContentType="oneTimeCode"
+      value="123"
+    />
+  </View>
+</View>
+`;

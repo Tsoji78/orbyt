@@ -11,10 +11,12 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useShallow } from 'zustand/react/shallow';
 
+import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { queryClient } from '@/lib/query-client';
 import { routeAccess, useSession } from '@/stores/session';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
@@ -61,6 +63,7 @@ export default function RootLayout() {
 /** Route groups are only mounted when the session allows them (see routeAccess). */
 function RootNavigator() {
   const { scheme, colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const access = useSession(
     useShallow((s) =>
       routeAccess({ status: s.status, onboardingComplete: s.onboardingComplete, mode: s.mode }),
@@ -86,7 +89,18 @@ function RootNavigator() {
         <Stack.Protected guard={access.shared}>
           <Stack.Screen name="(shared)" />
         </Stack.Protected>
+        {/* Hidden component gallery: reachable by URL (/dev/components) in dev builds only. */}
+        <Stack.Protected guard={__DEV__}>
+          <Stack.Screen name="dev/components" />
+        </Stack.Protected>
       </Stack>
+      {/* Overlays the top of every screen while offline; never blocks touches. */}
+      <View
+        pointerEvents="none"
+        style={{ position: 'absolute', left: 0, right: 0, top: insets.top }}
+      >
+        <OfflineBanner />
+      </View>
     </>
   );
 }
