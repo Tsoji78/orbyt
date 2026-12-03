@@ -1,0 +1,1666 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`Avatar matches snapshot (initials, verified, image) 1`] = `
+<>
+  <View
+    accessibilityLabel="Amaka Obi"
+    accessibilityRole="image"
+    accessible={true}
+    className="relative"
+    style={
+      {
+        "height": 44,
+        "width": 44,
+      }
+    }
+  >
+    <View
+      className="items-center justify-center bg-primary-subtle"
+      style={
+        {
+          "borderRadius": 22,
+          "height": 44,
+          "width": 44,
+        }
+      }
+    >
+      <Text
+        className="font-semibold text-primary text-base"
+      >
+        AO
+      </Text>
+    </View>
+  </View>
+  <View
+    accessibilityLabel="Zainab Musa, verified"
+    accessibilityRole="image"
+    accessible={true}
+    className="relative"
+    style={
+      {
+        "height": 80,
+        "width": 80,
+      }
+    }
+  >
+    <View
+      className="items-center justify-center bg-primary-subtle"
+      style={
+        {
+          "borderRadius": 40,
+          "height": 80,
+          "width": 80,
+        }
+      }
+    >
+      <Text
+        className="font-semibold text-primary text-2xl"
+      >
+        ZM
+      </Text>
+    </View>
+    <View
+      className="absolute -bottom-0.5 -right-0.5 items-center justify-center border-2 border-background bg-success"
+      style={
+        {
+          "borderRadius": 12,
+          "height": 24,
+          "width": 24,
+        }
+      }
+    >
+      <Text
+        className="font-bold text-background"
+        style={
+          {
+            "fontSize": 13.200000000000001,
+            "lineHeight": 16.799999999999997,
+          }
+        }
+      >
+        ✓
+      </Text>
+    </View>
+  </View>
+  <View
+    accessibilityLabel="Tunde"
+    accessibilityRole="image"
+    accessible={true}
+    className="relative"
+    style={
+      {
+        "height": 32,
+        "width": 32,
+      }
+    }
+  >
+    <Image
+      className="bg-surface"
+      onError={[Function]}
+      source={
+        {
+          "uri": "https://example.com/t.jpg",
+        }
+      }
+      style={
+        {
+          "borderRadius": 16,
+          "height": 32,
+          "width": 32,
+        }
+      }
+      testID="avatar-image"
+    />
+  </View>
+</>
+`;
+
+exports[`Badge matches snapshot (all tones) 1`] = `
+<>
+  <View
+    accessibilityLabel="Neutral"
+    accessibilityRole="text"
+    accessible={true}
+    className="self-start rounded-full px-2.5 py-1 bg-surface border border-border"
+  >
+    <Text
+      className="font-semibold text-xs text-foreground-muted"
+    >
+      Neutral
+    </Text>
+  </View>
+  <View
+    accessibilityLabel="Same org"
+    accessibilityRole="text"
+    accessible={true}
+    className="self-start rounded-full px-2.5 py-1 bg-primary-subtle"
+  >
+    <Text
+      className="font-semibold text-xs text-primary"
+    >
+      Same org
+    </Text>
+  </View>
+  <View
+    accessibilityLabel="Confirmed"
+    accessibilityRole="text"
+    accessible={true}
+    className="self-start rounded-full px-2.5 py-1 bg-success/15"
+  >
+    <Text
+      className="font-semibold text-xs text-success"
+    >
+      Confirmed
+    </Text>
+  </View>
+  <View
+    accessibilityLabel="Late"
+    accessibilityRole="text"
+    accessible={true}
+    className="self-start rounded-full px-2.5 py-1 bg-warning/15"
+  >
+    <Text
+      className="font-semibold text-xs text-warning"
+    >
+      Late
+    </Text>
+  </View>
+  <View
+    accessibilityLabel="Booking status: Cancelled"
+    accessibilityRole="text"
+    accessible={true}
+    className="self-start rounded-full px-2.5 py-1 bg-danger/15"
+  >
+    <Text
+      className="font-semibold text-xs text-danger"
+    >
+      Cancelled
+    </Text>
+  </View>
+</>
+`;
+
+exports[`Card matches snapshot (static and pressable) 1`] = `
+<>
+  <View
+    className="rounded-lg p-4 bg-surface-elevated border border-border shadow-sm shadow-black/10"
+  >
+    <Text>
+      Static
+    </Text>
+  </View>
+  <View
+    accessibilityLabel="Open trip"
+    accessibilityRole="button"
+    accessibilityState={
+      {
+        "busy": undefined,
+        "checked": undefined,
+        "disabled": undefined,
+        "expanded": undefined,
+        "selected": undefined,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={true}
+    className="rounded-lg p-4 bg-transparent border border-border min-h-11 active:opacity-80"
+    collapsable={false}
+    focusable={true}
+    onBlur={[Function]}
+    onClick={[Function]}
+    onFocus={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+  >
+    <Text>
+      Pressable
+    </Text>
+  </View>
+</>
+`;
+
+exports[`Chip matches snapshot (selected / unselected / disabled) 1`] = `
+<>
+  <View
+    accessibilityLabel="Women only"
+    accessibilityRole="button"
+    accessibilityState={
+      {
+        "busy": undefined,
+        "checked": undefined,
+        "disabled": false,
+        "expanded": undefined,
+        "selected": true,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={true}
+    className="min-h-11 flex-row items-center justify-center rounded-full border px-4 border-primary bg-primary active:opacity-85"
+    collapsable={false}
+    focusable={true}
+    hitSlop={4}
+    onBlur={[Function]}
+    onClick={[Function]}
+    onFocus={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+  >
+    <Text
+      className="font-medium text-sm text-primary-foreground"
+    >
+      ✓ Women only
+    </Text>
+  </View>
+  <View
+    accessibilityLabel="AC"
+    accessibilityRole="button"
+    accessibilityState={
+      {
+        "busy": undefined,
+        "checked": undefined,
+        "disabled": false,
+        "expanded": undefined,
+        "selected": false,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={true}
+    className="min-h-11 flex-row items-center justify-center rounded-full border px-4 border-border bg-surface active:bg-primary-subtle"
+    collapsable={false}
+    focusable={true}
+    hitSlop={4}
+    onBlur={[Function]}
+    onClick={[Function]}
+    onFocus={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+  >
+    <Text
+      className="font-medium text-sm text-foreground"
+    >
+      AC
+    </Text>
+  </View>
+  <View
+    accessibilityLabel="Disabled"
+    accessibilityRole="button"
+    accessibilityState={
+      {
+        "busy": undefined,
+        "checked": undefined,
+        "disabled": true,
+        "expanded": undefined,
+        "selected": false,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={true}
+    className="min-h-11 flex-row items-center justify-center rounded-full border px-4 border-border bg-surface active:bg-primary-subtle opacity-50"
+    collapsable={false}
+    focusable={true}
+    hitSlop={4}
+    onBlur={[Function]}
+    onClick={[Function]}
+    onFocus={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+  >
+    <Text
+      className="font-medium text-sm text-foreground"
+    >
+      Disabled
+    </Text>
+  </View>
+</>
+`;
+
+exports[`EmptyState / ErrorState EmptyState matches snapshot and runs its action 1`] = `
+<View
+  className="items-center justify-center gap-3 px-6 py-10"
+>
+  <View
+    accessibilityElementsHidden={true}
+    className="mb-2 h-20 w-20 items-center justify-center rounded-full bg-primary-subtle"
+    importantForAccessibility="no-hide-descendants"
+  >
+    <View
+      accessibilityElementsHidden={true}
+      importantForAccessibility="no-hide-descendants"
+      style={
+        {
+          "height": 44,
+          "width": 44,
+        }
+      }
+    >
+      <View
+        className="border-primary"
+        style={
+          {
+            "borderRadius": 44,
+            "borderWidth": 5,
+            "height": 31.68,
+            "left": 6.16,
+            "position": "absolute",
+            "top": 6.16,
+            "width": 31.68,
+          }
+        }
+      />
+      <View
+        className="bg-primary"
+        style={
+          {
+            "borderRadius": 8,
+            "height": 8,
+            "left": 31.0673333163274,
+            "position": "absolute",
+            "top": 4.9326666836726005,
+            "width": 8,
+          }
+        }
+      />
+    </View>
+  </View>
+  <Text
+    accessibilityRole="header"
+    className="text-center font-semibold text-lg text-foreground"
+  >
+    No rides yet
+  </Text>
+  <Text
+    className="text-center text-base text-foreground-muted"
+  >
+    Book a seat
+  </Text>
+  <View
+    accessibilityLabel="Find a ride"
+    accessibilityRole="button"
+    accessibilityState={
+      {
+        "busy": false,
+        "checked": undefined,
+        "disabled": false,
+        "expanded": undefined,
+        "selected": undefined,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={true}
+    className="flex-row items-center justify-center gap-2 rounded-lg min-h-11 px-4 bg-primary active:opacity-85 mt-2"
+    collapsable={false}
+    focusable={true}
+    onBlur={[Function]}
+    onClick={[Function]}
+    onFocus={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+  >
+    <Text
+      className="font-semibold text-sm text-primary-foreground"
+    >
+      Find a ride
+    </Text>
+  </View>
+</View>
+`;
+
+exports[`EmptyState / ErrorState ErrorState matches snapshot, is an alert, and retries 1`] = `
+<View
+  className="items-center justify-center gap-3 px-6 py-10"
+>
+  <View
+    accessibilityElementsHidden={true}
+    className="mb-2 h-20 w-20 items-center justify-center rounded-full bg-danger/15"
+    importantForAccessibility="no-hide-descendants"
+  >
+    <Text
+      className="font-bold text-4xl text-danger"
+    >
+      !
+    </Text>
+  </View>
+  <View
+    accessibilityLiveRegion="polite"
+    accessibilityRole="alert"
+    accessible={true}
+    className="items-center gap-2"
+  >
+    <Text
+      className="text-center font-semibold text-lg text-foreground"
+    >
+      Something went wrong
+    </Text>
+    <Text
+      className="text-center text-base text-foreground-muted"
+    >
+      We couldn't load this. Check your connection and try again.
+    </Text>
+  </View>
+  <View
+    accessibilityLabel="Try again"
+    accessibilityRole="button"
+    accessibilityState={
+      {
+        "busy": false,
+        "checked": undefined,
+        "disabled": false,
+        "expanded": undefined,
+        "selected": undefined,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={true}
+    className="flex-row items-center justify-center gap-2 rounded-lg min-h-11 px-4 bg-primary-subtle active:opacity-85 mt-2"
+    collapsable={false}
+    focusable={true}
+    onBlur={[Function]}
+    onClick={[Function]}
+    onFocus={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+  >
+    <Text
+      className="font-semibold text-sm text-primary"
+    >
+      Try again
+    </Text>
+  </View>
+</View>
+`;
+
+exports[`MoneyText matches snapshot and reads as naira 1`] = `
+<Text
+  accessibilityLabel="1,500 naira 50 kobo"
+  className="font-semibold text-foreground"
+  style={
+    [
+      {
+        "fontVariant": [
+          "tabular-nums",
+        ],
+      },
+      undefined,
+    ]
+  }
+>
+  ₦1,500.50
+</Text>
+`;
+
+exports[`OrbitMark matches snapshot 1`] = `
+<View
+  accessibilityElementsHidden={true}
+  importantForAccessibility="no-hide-descendants"
+  style={
+    {
+      "height": 44,
+      "width": 44,
+    }
+  }
+>
+  <View
+    className="border-primary"
+    style={
+      {
+        "borderRadius": 44,
+        "borderWidth": 5,
+        "height": 31.68,
+        "left": 6.16,
+        "position": "absolute",
+        "top": 6.16,
+        "width": 31.68,
+      }
+    }
+  />
+  <View
+    className="bg-primary"
+    style={
+      {
+        "borderRadius": 8,
+        "height": 8,
+        "left": 31.0673333163274,
+        "position": "absolute",
+        "top": 4.9326666836726005,
+        "width": 8,
+      }
+    }
+  />
+</View>
+`;
+
+exports[`RatingStars matches snapshot (display with fraction and count) 1`] = `
+<View
+  accessibilityLabel="Rated 4.6 out of 5, 128 ratings"
+  accessibilityRole="image"
+  accessible={true}
+  className="flex-row items-center gap-0.5"
+>
+  <View>
+    <View
+      style={
+        {
+          "height": 25,
+          "width": 23,
+        }
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontSize": 20,
+              "height": 25,
+              "includeFontPadding": false,
+              "lineHeight": 25,
+              "textAlign": "center",
+              "width": 23,
+            },
+            {
+              "color": "#E6E1F2",
+            },
+          ]
+        }
+      >
+        ★
+      </Text>
+      <View
+        style={
+          {
+            "height": 25,
+            "left": 0,
+            "overflow": "hidden",
+            "position": "absolute",
+            "top": 0,
+            "width": 23,
+          }
+        }
+      >
+        <Text
+          style={
+            [
+              {
+                "fontSize": 20,
+                "height": 25,
+                "includeFontPadding": false,
+                "lineHeight": 25,
+                "textAlign": "center",
+                "width": 23,
+              },
+              {
+                "color": "#D97706",
+              },
+            ]
+          }
+        >
+          ★
+        </Text>
+      </View>
+    </View>
+  </View>
+  <View>
+    <View
+      style={
+        {
+          "height": 25,
+          "width": 23,
+        }
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontSize": 20,
+              "height": 25,
+              "includeFontPadding": false,
+              "lineHeight": 25,
+              "textAlign": "center",
+              "width": 23,
+            },
+            {
+              "color": "#E6E1F2",
+            },
+          ]
+        }
+      >
+        ★
+      </Text>
+      <View
+        style={
+          {
+            "height": 25,
+            "left": 0,
+            "overflow": "hidden",
+            "position": "absolute",
+            "top": 0,
+            "width": 23,
+          }
+        }
+      >
+        <Text
+          style={
+            [
+              {
+                "fontSize": 20,
+                "height": 25,
+                "includeFontPadding": false,
+                "lineHeight": 25,
+                "textAlign": "center",
+                "width": 23,
+              },
+              {
+                "color": "#D97706",
+              },
+            ]
+          }
+        >
+          ★
+        </Text>
+      </View>
+    </View>
+  </View>
+  <View>
+    <View
+      style={
+        {
+          "height": 25,
+          "width": 23,
+        }
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontSize": 20,
+              "height": 25,
+              "includeFontPadding": false,
+              "lineHeight": 25,
+              "textAlign": "center",
+              "width": 23,
+            },
+            {
+              "color": "#E6E1F2",
+            },
+          ]
+        }
+      >
+        ★
+      </Text>
+      <View
+        style={
+          {
+            "height": 25,
+            "left": 0,
+            "overflow": "hidden",
+            "position": "absolute",
+            "top": 0,
+            "width": 23,
+          }
+        }
+      >
+        <Text
+          style={
+            [
+              {
+                "fontSize": 20,
+                "height": 25,
+                "includeFontPadding": false,
+                "lineHeight": 25,
+                "textAlign": "center",
+                "width": 23,
+              },
+              {
+                "color": "#D97706",
+              },
+            ]
+          }
+        >
+          ★
+        </Text>
+      </View>
+    </View>
+  </View>
+  <View>
+    <View
+      style={
+        {
+          "height": 25,
+          "width": 23,
+        }
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontSize": 20,
+              "height": 25,
+              "includeFontPadding": false,
+              "lineHeight": 25,
+              "textAlign": "center",
+              "width": 23,
+            },
+            {
+              "color": "#E6E1F2",
+            },
+          ]
+        }
+      >
+        ★
+      </Text>
+      <View
+        style={
+          {
+            "height": 25,
+            "left": 0,
+            "overflow": "hidden",
+            "position": "absolute",
+            "top": 0,
+            "width": 23,
+          }
+        }
+      >
+        <Text
+          style={
+            [
+              {
+                "fontSize": 20,
+                "height": 25,
+                "includeFontPadding": false,
+                "lineHeight": 25,
+                "textAlign": "center",
+                "width": 23,
+              },
+              {
+                "color": "#D97706",
+              },
+            ]
+          }
+        >
+          ★
+        </Text>
+      </View>
+    </View>
+  </View>
+  <View>
+    <View
+      style={
+        {
+          "height": 25,
+          "width": 23,
+        }
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontSize": 20,
+              "height": 25,
+              "includeFontPadding": false,
+              "lineHeight": 25,
+              "textAlign": "center",
+              "width": 23,
+            },
+            {
+              "color": "#E6E1F2",
+            },
+          ]
+        }
+      >
+        ★
+      </Text>
+      <View
+        style={
+          {
+            "height": 25,
+            "left": 0,
+            "overflow": "hidden",
+            "position": "absolute",
+            "top": 0,
+            "width": 13.339999999999995,
+          }
+        }
+      >
+        <Text
+          style={
+            [
+              {
+                "fontSize": 20,
+                "height": 25,
+                "includeFontPadding": false,
+                "lineHeight": 25,
+                "textAlign": "center",
+                "width": 23,
+              },
+              {
+                "color": "#D97706",
+              },
+            ]
+          }
+        >
+          ★
+        </Text>
+      </View>
+    </View>
+  </View>
+  <Text
+    className="ml-1 font-medium text-sm text-foreground-muted"
+  >
+    4.6
+     (128)
+  </Text>
+</View>
+`;
+
+exports[`RatingStars matches snapshot (input) 1`] = `
+<View
+  accessibilityActions={
+    [
+      {
+        "name": "increment",
+      },
+      {
+        "name": "decrement",
+      },
+    ]
+  }
+  accessibilityLabel="Rating"
+  accessibilityRole="adjustable"
+  accessibilityValue={
+    {
+      "max": 5,
+      "min": 0,
+      "now": 3,
+      "text": "3 of 5 stars",
+    }
+  }
+  accessible={true}
+  className="flex-row items-center"
+  onAccessibilityAction={[Function]}
+>
+  <View
+    accessibilityState={
+      {
+        "busy": undefined,
+        "checked": undefined,
+        "disabled": undefined,
+        "expanded": undefined,
+        "selected": undefined,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={false}
+    className="min-h-11 min-w-11 items-center justify-center"
+    collapsable={false}
+    focusable={true}
+    onBlur={[Function]}
+    onClick={[Function]}
+    onFocus={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+    testID="rating-star-1"
+  >
+    <View
+      style={
+        {
+          "height": 25,
+          "width": 23,
+        }
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontSize": 20,
+              "height": 25,
+              "includeFontPadding": false,
+              "lineHeight": 25,
+              "textAlign": "center",
+              "width": 23,
+            },
+            {
+              "color": "#E6E1F2",
+            },
+          ]
+        }
+      >
+        ★
+      </Text>
+      <View
+        style={
+          {
+            "height": 25,
+            "left": 0,
+            "overflow": "hidden",
+            "position": "absolute",
+            "top": 0,
+            "width": 23,
+          }
+        }
+      >
+        <Text
+          style={
+            [
+              {
+                "fontSize": 20,
+                "height": 25,
+                "includeFontPadding": false,
+                "lineHeight": 25,
+                "textAlign": "center",
+                "width": 23,
+              },
+              {
+                "color": "#D97706",
+              },
+            ]
+          }
+        >
+          ★
+        </Text>
+      </View>
+    </View>
+  </View>
+  <View
+    accessibilityState={
+      {
+        "busy": undefined,
+        "checked": undefined,
+        "disabled": undefined,
+        "expanded": undefined,
+        "selected": undefined,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={false}
+    className="min-h-11 min-w-11 items-center justify-center"
+    collapsable={false}
+    focusable={true}
+    onBlur={[Function]}
+    onClick={[Function]}
+    onFocus={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+    testID="rating-star-2"
+  >
+    <View
+      style={
+        {
+          "height": 25,
+          "width": 23,
+        }
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontSize": 20,
+              "height": 25,
+              "includeFontPadding": false,
+              "lineHeight": 25,
+              "textAlign": "center",
+              "width": 23,
+            },
+            {
+              "color": "#E6E1F2",
+            },
+          ]
+        }
+      >
+        ★
+      </Text>
+      <View
+        style={
+          {
+            "height": 25,
+            "left": 0,
+            "overflow": "hidden",
+            "position": "absolute",
+            "top": 0,
+            "width": 23,
+          }
+        }
+      >
+        <Text
+          style={
+            [
+              {
+                "fontSize": 20,
+                "height": 25,
+                "includeFontPadding": false,
+                "lineHeight": 25,
+                "textAlign": "center",
+                "width": 23,
+              },
+              {
+                "color": "#D97706",
+              },
+            ]
+          }
+        >
+          ★
+        </Text>
+      </View>
+    </View>
+  </View>
+  <View
+    accessibilityState={
+      {
+        "busy": undefined,
+        "checked": undefined,
+        "disabled": undefined,
+        "expanded": undefined,
+        "selected": undefined,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={false}
+    className="min-h-11 min-w-11 items-center justify-center"
+    collapsable={false}
+    focusable={true}
+    onBlur={[Function]}
+    onClick={[Function]}
+    onFocus={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+    testID="rating-star-3"
+  >
+    <View
+      style={
+        {
+          "height": 25,
+          "width": 23,
+        }
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontSize": 20,
+              "height": 25,
+              "includeFontPadding": false,
+              "lineHeight": 25,
+              "textAlign": "center",
+              "width": 23,
+            },
+            {
+              "color": "#E6E1F2",
+            },
+          ]
+        }
+      >
+        ★
+      </Text>
+      <View
+        style={
+          {
+            "height": 25,
+            "left": 0,
+            "overflow": "hidden",
+            "position": "absolute",
+            "top": 0,
+            "width": 23,
+          }
+        }
+      >
+        <Text
+          style={
+            [
+              {
+                "fontSize": 20,
+                "height": 25,
+                "includeFontPadding": false,
+                "lineHeight": 25,
+                "textAlign": "center",
+                "width": 23,
+              },
+              {
+                "color": "#D97706",
+              },
+            ]
+          }
+        >
+          ★
+        </Text>
+      </View>
+    </View>
+  </View>
+  <View
+    accessibilityState={
+      {
+        "busy": undefined,
+        "checked": undefined,
+        "disabled": undefined,
+        "expanded": undefined,
+        "selected": undefined,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={false}
+    className="min-h-11 min-w-11 items-center justify-center"
+    collapsable={false}
+    focusable={true}
+    onBlur={[Function]}
+    onClick={[Function]}
+    onFocus={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+    testID="rating-star-4"
+  >
+    <View
+      style={
+        {
+          "height": 25,
+          "width": 23,
+        }
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontSize": 20,
+              "height": 25,
+              "includeFontPadding": false,
+              "lineHeight": 25,
+              "textAlign": "center",
+              "width": 23,
+            },
+            {
+              "color": "#E6E1F2",
+            },
+          ]
+        }
+      >
+        ★
+      </Text>
+    </View>
+  </View>
+  <View
+    accessibilityState={
+      {
+        "busy": undefined,
+        "checked": undefined,
+        "disabled": undefined,
+        "expanded": undefined,
+        "selected": undefined,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={false}
+    className="min-h-11 min-w-11 items-center justify-center"
+    collapsable={false}
+    focusable={true}
+    onBlur={[Function]}
+    onClick={[Function]}
+    onFocus={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+    testID="rating-star-5"
+  >
+    <View
+      style={
+        {
+          "height": 25,
+          "width": 23,
+        }
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontSize": 20,
+              "height": 25,
+              "includeFontPadding": false,
+              "lineHeight": 25,
+              "textAlign": "center",
+              "width": 23,
+            },
+            {
+              "color": "#E6E1F2",
+            },
+          ]
+        }
+      >
+        ★
+      </Text>
+    </View>
+  </View>
+</View>
+`;
+
+exports[`ScreenHeader matches snapshot (compact with back + large without) 1`] = `
+<>
+  <View
+    className="gap-1 px-5 pb-3 pt-2"
+  >
+    <View
+      className="min-h-11 flex-row items-center gap-2"
+    >
+      <View
+        accessibilityLabel="Go back"
+        accessibilityRole="button"
+        accessibilityState={
+          {
+            "busy": undefined,
+            "checked": undefined,
+            "disabled": undefined,
+            "expanded": undefined,
+            "selected": undefined,
+          }
+        }
+        accessibilityValue={
+          {
+            "max": undefined,
+            "min": undefined,
+            "now": undefined,
+            "text": undefined,
+          }
+        }
+        accessible={true}
+        className="-ml-3 h-11 w-11 items-center justify-center rounded-full active:bg-surface"
+        collapsable={false}
+        focusable={true}
+        hitSlop={4}
+        onBlur={[Function]}
+        onClick={[Function]}
+        onFocus={[Function]}
+        onResponderGrant={[Function]}
+        onResponderMove={[Function]}
+        onResponderRelease={[Function]}
+        onResponderTerminate={[Function]}
+        onResponderTerminationRequest={[Function]}
+        onStartShouldSetResponder={[Function]}
+      >
+        <View
+          accessibilityElementsHidden={true}
+          className="ml-1 h-3 w-3 -rotate-45 border-l-2 border-t-2 border-foreground"
+          importantForAccessibility="no-hide-descendants"
+        />
+      </View>
+      <Text
+        accessibilityRole="header"
+        className="flex-1 font-semibold text-lg text-foreground"
+        numberOfLines={1}
+      >
+        Trip details
+      </Text>
+    </View>
+  </View>
+  <View
+    className="gap-1 px-5 pb-3 pt-2"
+  >
+    <View
+      className="min-h-11 flex-row items-center gap-2"
+    >
+      <View
+        className="flex-1"
+      />
+    </View>
+    <Text
+      accessibilityRole="header"
+      className="font-bold text-3xl text-foreground"
+    >
+      Wallet
+    </Text>
+    <Text
+      className="text-base text-foreground-muted"
+    >
+      Available ₦4,200
+    </Text>
+  </View>
+</>
+`;
+
+exports[`SegmentedToggle matches snapshot 1`] = `
+<View
+  accessibilityLabel="App mode"
+  accessibilityRole="radiogroup"
+  className="flex-row rounded-full border border-border bg-surface p-1"
+>
+  <View
+    accessibilityLabel="Ride"
+    accessibilityRole="radio"
+    accessibilityState={
+      {
+        "busy": undefined,
+        "checked": true,
+        "disabled": false,
+        "expanded": undefined,
+        "selected": undefined,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={true}
+    className="min-h-11 flex-1 items-center justify-center rounded-full px-4 bg-primary"
+    collapsable={false}
+    focusable={true}
+    onBlur={[Function]}
+    onClick={[Function]}
+    onFocus={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+  >
+    <Text
+      className="font-semibold text-sm text-primary-foreground"
+    >
+      Ride
+    </Text>
+  </View>
+  <View
+    accessibilityLabel="Drive"
+    accessibilityRole="radio"
+    accessibilityState={
+      {
+        "busy": undefined,
+        "checked": false,
+        "disabled": false,
+        "expanded": undefined,
+        "selected": undefined,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={true}
+    className="min-h-11 flex-1 items-center justify-center rounded-full px-4 active:bg-primary-subtle"
+    collapsable={false}
+    focusable={true}
+    onBlur={[Function]}
+    onClick={[Function]}
+    onFocus={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+  >
+    <Text
+      className="font-semibold text-sm text-foreground-muted"
+    >
+      Drive
+    </Text>
+  </View>
+</View>
+`;
+
+exports[`Skeleton matches snapshot and announces a single "Loading" 1`] = `
+<>
+  <View
+    accessibilityElementsHidden={true}
+    collapsable={false}
+    importantForAccessibility="no-hide-descendants"
+    style={
+      {
+        "backgroundColor": "#E6E1F2",
+        "borderRadius": 8,
+        "height": 20,
+        "opacity": 1,
+        "width": 100,
+      }
+    }
+  />
+  <View
+    accessibilityLabel="Loading trips"
+    accessibilityState={
+      {
+        "busy": true,
+      }
+    }
+    accessible={true}
+    className="gap-2"
+  >
+    <View
+      className="gap-2"
+    >
+      <View
+        accessibilityElementsHidden={true}
+        collapsable={false}
+        importantForAccessibility="no-hide-descendants"
+        style={
+          {
+            "backgroundColor": "#E6E1F2",
+            "borderRadius": 8,
+            "height": 12,
+            "opacity": 1,
+            "width": "100%",
+          }
+        }
+      />
+      <View
+        accessibilityElementsHidden={true}
+        collapsable={false}
+        importantForAccessibility="no-hide-descendants"
+        style={
+          {
+            "backgroundColor": "#E6E1F2",
+            "borderRadius": 8,
+            "height": 12,
+            "opacity": 1,
+            "width": "60%",
+          }
+        }
+      />
+    </View>
+  </View>
+  <View
+    accessibilityLabel="Loading"
+    accessibilityState={
+      {
+        "busy": true,
+      }
+    }
+    accessible={true}
+    className="gap-2 rounded-lg border border-border bg-surface-elevated p-4"
+  >
+    <View
+      className="flex-row items-center gap-3"
+    >
+      <View
+        accessibilityElementsHidden={true}
+        collapsable={false}
+        importantForAccessibility="no-hide-descendants"
+        style={
+          {
+            "backgroundColor": "#E6E1F2",
+            "borderRadius": 22,
+            "height": 44,
+            "opacity": 1,
+            "width": 44,
+          }
+        }
+      />
+      <View
+        className="flex-1 gap-2"
+      >
+        <View
+          accessibilityElementsHidden={true}
+          collapsable={false}
+          importantForAccessibility="no-hide-descendants"
+          style={
+            {
+              "backgroundColor": "#E6E1F2",
+              "borderRadius": 8,
+              "height": 14,
+              "opacity": 1,
+              "width": "70%",
+            }
+          }
+        />
+        <View
+          accessibilityElementsHidden={true}
+          collapsable={false}
+          importantForAccessibility="no-hide-descendants"
+          style={
+            {
+              "backgroundColor": "#E6E1F2",
+              "borderRadius": 8,
+              "height": 12,
+              "opacity": 1,
+              "width": "45%",
+            }
+          }
+        />
+      </View>
+      <View
+        accessibilityElementsHidden={true}
+        collapsable={false}
+        importantForAccessibility="no-hide-descendants"
+        style={
+          {
+            "backgroundColor": "#E6E1F2",
+            "borderRadius": 8,
+            "height": 18,
+            "opacity": 1,
+            "width": 56,
+          }
+        }
+      />
+    </View>
+  </View>
+</>
+`;

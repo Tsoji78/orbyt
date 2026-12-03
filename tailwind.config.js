@@ -5,6 +5,9 @@ const { palette, fonts, radii, tailwindSemanticColors } = require('./src/theme/t
 module.exports = {
   content: ['./src/**/*.{ts,tsx}'],
   presets: [require('nativewind/preset')],
+  // Light/dark comes from the CSS variables ThemeProvider sets from useColorScheme, not from
+  // `dark:` variants. 'class' stops NativeWind's web runtime throwing when <html>'s class changes.
+  darkMode: 'class',
   theme: {
     extend: {
       colors: {

@@ -46,6 +46,8 @@ export const semantic = {
     success: '#15803D',
     warning: '#B45309',
     danger: '#DC2626',
+    'danger-foreground': '#FFFFFF',
+    rating: '#D97706',
   },
   dark: {
     background: '#0E0A1A',
@@ -61,6 +63,8 @@ export const semantic = {
     success: '#22C55E',
     warning: '#F59E0B',
     danger: '#F87171',
+    'danger-foreground': '#2A0A0A',
+    rating: '#FBBF24',
   },
 } as const;
 
