@@ -6,25 +6,31 @@
 
 **Status:** draft for review · **Owner:** tsoji78 · **Date:** 2026-12-03
 
+> **Update 2026-12-08: the backend is Django**, not Supabase. The API contract is
+> [`api/openapi.yaml`](../api/openapi.yaml), the realtime protocol is
+> [`docs/api/REALTIME.md`](api/REALTIME.md), and [`docs/BACKEND_DJANGO.md`](BACKEND_DJANGO.md) §9
+> maps every Supabase term below (RLS, Edge Functions, pg_cron, Supabase Realtime) to its Django
+> equivalent. The data model, state machines, matching and fare logic are unchanged.
+
 ---
 
 ## 0. Assumptions and conventions
 
 These assumptions are not confirmed yet. The open ones are in §10.
 
-| Area           | Decision (assumed)                                                                                                                           | Why                                                         |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Mobile         | Expo (React Native) SDK latest, Expo Router (file-based), TypeScript strict                                                                  | Required by brief                                           |
-| Backend        | Supabase: Postgres 15+ with **PostGIS**, Auth (phone OTP), Realtime, Edge Functions (Deno), pg_cron                                          | PostGIS + realtime + RLS in one managed service; small team |
-| Maps / routing | Google Maps Platform (Directions, Places, Roads) on the server only; `react-native-maps` on the client                                       | Best Abuja POI + live traffic coverage                      |
-| Payments       | Paystack (card / bank transfer / USSD top-up, transfers for payouts)                                                                         | Licensed Nigerian PSP; Orbyt never holds raw card data      |
-| SMS            | Termii (OTP fallback + critical SMS when push fails)                                                                                         | Nigerian DND-compliant sender routes                        |
-| Push           | Expo Push → FCM / APNs                                                                                                                       |                                                             |
-| KYC            | NIN + selfie liveness + driver's licence check through a licensed verification vendor (e.g. Smile ID / Dojah / Prembly)                      | NIMC/FRSC do not offer direct self-serve APIs               |
-| Money          | Integer **kobo** (`bigint`) everywhere. No floats, ever. 1 NGN = 100 kobo                                                                    |                                                             |
-| Time           | `timestamptz` in DB, displayed in `Africa/Lagos` (WAT, UTC+1, no DST)                                                                        |                                                             |
-| Geo            | `geography(…, 4326)` for storage and radius queries. Projected **UTM 32N (EPSG:32632)** for along-line maths (Abuja ≈ 7.4°E, inside zone 32) | Metre-accurate `ST_LineLocatePoint`                         |
-| Service area   | FCT + Mararaba/Nyanya/Karu (Nasarawa), Suleja/Madalla/Zuba (Niger) — enforced as a polygon in `service_areas`                                | Safety + regulatory scope                                   |
+| Area           | Decision (assumed)                                                                                                                                         | Why                                                                            |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Mobile         | Expo (React Native) SDK latest, Expo Router (file-based), TypeScript strict                                                                                | Required by brief                                                              |
+| Backend        | **Django** + DRF, PostgreSQL + **PostGIS** (GeoDjango), JWT phone-OTP auth, Django Channels (realtime), Celery (jobs) — _decided 2026-12-08, was Supabase_ | Team choice; contract in `api/openapi.yaml`, guide in `docs/BACKEND_DJANGO.md` |
+| Maps / routing | Google Maps Platform (Directions, Places, Roads) on the server only; `react-native-maps` on the client                                                     | Best Abuja POI + live traffic coverage                                         |
+| Payments       | Paystack (card / bank transfer / USSD top-up, transfers for payouts)                                                                                       | Licensed Nigerian PSP; Orbyt never holds raw card data                         |
+| SMS            | Termii (OTP fallback + critical SMS when push fails)                                                                                                       | Nigerian DND-compliant sender routes                                           |
+| Push           | Expo Push → FCM / APNs                                                                                                                                     |                                                                                |
+| KYC            | NIN + selfie liveness + driver's licence check through a licensed verification vendor (e.g. Smile ID / Dojah / Prembly)                                    | NIMC/FRSC do not offer direct self-serve APIs                                  |
+| Money          | Integer **kobo** (`bigint`) everywhere. No floats, ever. 1 NGN = 100 kobo                                                                                  |                                                                                |
+| Time           | `timestamptz` in DB, displayed in `Africa/Lagos` (WAT, UTC+1, no DST)                                                                                      |                                                                                |
+| Geo            | `geography(…, 4326)` for storage and radius queries. Projected **UTM 32N (EPSG:32632)** for along-line maths (Abuja ≈ 7.4°E, inside zone 32)               | Metre-accurate `ST_LineLocatePoint`                                            |
+| Service area   | FCT + Mararaba/Nyanya/Karu (Nasarawa), Suleja/Madalla/Zuba (Niger) — enforced as a polygon in `service_areas`                                              | Safety + regulatory scope                                                      |
 
 **Glossary**
 
@@ -1204,7 +1210,7 @@ Booking chat, cancel and SOS are shared between modes: the driver reaches them t
 
 ## 10. Clarifying questions
 
-1. **Backend and payments stack.** Can I lock in Supabase (Postgres + PostGIS, Realtime, Edge Functions), Paystack and Termii? Or do you already have accounts or preferences (e.g. Flutterwave, a Node/NestJS API, or reusing `rabovel-BE`)?
+1. ~~**Backend and payments stack.**~~ _Answered 2026-12-08: Django backend (see BACKEND_DJANGO.md). Paystack and Termii are still assumed._ Original question: Can I lock in Supabase (Postgres + PostGIS, Realtime, Edge Functions), Paystack and Termii? Or do you already have accounts or preferences (e.g. Flutterwave, a Node/NestJS API, or reusing `rabovel-BE`)?
 2. **Which distance the fare uses.** Your spec bases the fare on the **full route distance**. That means a rider travelling 4 km of a 25 km route pays the same as one riding all 25 km. Should the fare be pro-rated by the rider's shared segment (`(f_d − f_o) × distance`, still divided by seats + 1)? I recommend pro-rating.
 3. **Detour rule and door pickups.** Does "≤ 10% or 3 km" mean _whichever is smaller_ (what I assumed) or _whichever is larger_? Should v1 ship **tier B** (the driver detours to a rider's door), or only tier A (riders walk ≤ 600 m to on-route stops)? Tier A only is simpler, cheaper on Maps API costs and fits "cost-sharing on my own commute" better.
 4. **Extra booking states and when money is held.** I added `declined` and `expired`, and I place the wallet hold at **request** time, not at acceptance. Are both OK? Also: are organisation subsidies and commute plans (standing bookings) in v1, or later?

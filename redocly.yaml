@@ -1,0 +1,16 @@
+# Lint config for api/openapi.yaml (`npm run api:lint`).
+extends:
+  - recommended
+rules:
+  info-license: off # proprietary API
+  no-server-example.com: off # localhost servers are the Django dev server and the Prism mock
+  operation-4xx-response:
+    severity: warn
+    # GET /config is public and has no client-error case
+apis:
+  orbyt@v1:
+    root: api/openapi.yaml
+    x-openapi-ts:
+      output: ./src/api/schema.d.ts # `npm run api:types`
+    rules:
+      operation-4xx-response: off

@@ -1,0 +1,3407 @@
+openapi: 3.1.0
+info:
+  title: Orbyt API
+  version: 0.1.0
+  summary: Commute carpooling for Abuja — mobile app ↔ Django backend contract.
+  description: |
+    Single source of truth for the Orbyt mobile app and the Django (DRF) backend.
+    The app's TypeScript types are generated from this file (`npm run api:types`) and the
+    backend must conform to it (see docs/BACKEND_DJANGO.md for contract testing).
+
+    ## Conventions
+    - **Base path:** `/api/v1`. Breaking changes → `/api/v2`.
+    - **Auth:** `Authorization: Bearer <access JWT>`. Phone OTP login issues an access token
+      (15 min) and a rotating refresh token (30 days).
+    - **Money:** always integer **kobo** (1 NGN = 100 kobo). Never floats. Field names end in `_kobo`.
+    - **Time:** RFC 3339 / ISO 8601 with offset (`2026-12-08T07:10:00+01:00`). Local times of day
+      (`departure_time`) are `HH:MM` in Africa/Lagos.
+    - **Geo:** `{ "lat": 9.0765, "lng": 7.3986 }` (WGS84). Route geometry is a Google
+      encoded polyline (precision 5).
+    - **IDs:** UUID v4 strings.
+    - **Lists:** cursor pagination → `{ "results": [...], "next_cursor": "..." | null }`.
+    - **Errors:** `application/problem+json` (RFC 9457) with a stable machine `code`.
+    - **Idempotency:** every POST that moves money or changes booking/trip state requires an
+      `Idempotency-Key` header (UUID). Replays within 24 h return the original response.
+    - **Concurrency:** booking/trip objects carry `version`; state-changing responses return the
+      new object so clients replace local state.
+    - **State machines:** booking and trip transitions follow docs/ARCHITECTURE.md §2–§3; the
+      transition id (e.g. `B2`) is noted on each endpoint. Clients never set `status` directly.
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local Django (runserver)
+  - url: http://localhost:4010
+    description: Prism mock (`npm run api:mock`)
+  - url: https://api.orbyt.ng/api/v1
+    description: Production (domain TBC)
+security:
+  - bearerAuth: []
+tags:
+  - name: auth
+    description: Phone OTP login and token lifecycle
+  - name: account
+    description: The signed-in user's profile, KYC, contacts, places, devices
+  - name: users
+    description: Public profiles of other users
+  - name: organizations
+    description: Employer / estate / campus memberships (org-only trips, subsidies)
+  - name: driver
+    description: Driver onboarding, vehicles, payout account, earnings
+  - name: routes
+    description: A driver's recurring commute templates
+  - name: trips
+    description: One driver's run on one date (driver-side management)
+  - name: search
+    description: Rider-side matching and trip discovery
+  - name: places
+    description: Curated stops and address autocomplete (Maps key stays server-side)
+  - name: bookings
+    description: Seat bookings and their state machine
+  - name: plans
+    description: Standing (recurring) bookings
+  - name: wallet
+    description: Closed-loop NGN wallet funded via Paystack; holds and captures for bookings
+  - name: safety
+    description: SOS, incident reports, live trip sharing
+  - name: config
+    description: Public app tunables served from the config tables
+  - name: realtime
+    description: WebSocket access (protocol in docs/api/REALTIME.md)
+  - name: webhooks
+    description: Server-to-server callbacks (not called by the app)
+
+paths:
+  # ───────────────────────────── auth ─────────────────────────────
+  /auth/otp/request:
+    post:
+      tags: [auth]
+      operationId: requestOtp
+      summary: Send a one-time code to a Nigerian mobile number
+      description: Rate limited per phone and per IP. Always 202 for valid numbers (no account enumeration).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OtpRequest' }
+      responses:
+        '202':
+          description: Code sent (or silently suppressed by rate limiting)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OtpRequestResult' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /auth/otp/verify:
+    post:
+      tags: [auth]
+      operationId: verifyOtp
+      summary: Exchange a code for tokens (creates the account on first login)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OtpVerify' }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResult' }
+        '400':
+          description: '`otp_invalid` (with `attempts_left`) or `otp_expired`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /auth/token/refresh:
+    post:
+      tags: [auth]
+      operationId: refreshToken
+      summary: Rotate the refresh token and get a new access token
+      description: The old refresh token is blacklisted. Reusing a rotated token revokes the whole session family.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '200':
+          description: New token pair
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: Revoke the refresh token (and unregister this device's push token)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '204': { description: Logged out }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ───────────────────────────── account ─────────────────────────────
+  /me:
+    get:
+      tags: [account]
+      operationId: getMe
+      summary: The signed-in user, including onboarding progress and roles
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [account]
+      operationId: updateMe
+      summary: Update profile fields (name is locked once KYC verifies it)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MeUpdate' }
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    delete:
+      tags: [account]
+      operationId: deleteMe
+      summary: Request account deletion (NDPA)
+      description: Schedules anonymisation after a 30-day grace period. Fails if bookings are active or the wallet has a withdrawable balance.
+      responses:
+        '202': { description: Deletion scheduled }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /me/photo:
+    put:
+      tags: [account]
+      operationId: uploadMyPhoto
+      summary: Upload the profile photo (face required; re-checked against the KYC selfie)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo: { type: string, format: binary, description: 'JPEG/PNG, ≤ 5 MB' }
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /me/kyc:
+    get:
+      tags: [account]
+      operationId: listMyKycVerifications
+      summary: List my kyc verifications
+      responses:
+        '200':
+          description: All verification attempts, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/KycVerification' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /me/kyc/nin:
+    post:
+      tags: [account]
+      operationId: submitNinVerification
+      summary: Submit NIN + selfie for identity verification (async)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [nin, selfie]
+              properties:
+                nin: { type: string, pattern: '^\d{11}$' }
+                selfie: { type: string, format: binary }
+      responses:
+        '202':
+          description: Verification started; result arrives via push + `GET /me`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KycVerification' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /me/emergency-contacts:
+    get:
+      tags: [account]
+      operationId: listEmergencyContacts
+      summary: List emergency contacts
+      responses:
+        '200':
+          description: Up to 3 contacts
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 3
+                items: { $ref: '#/components/schemas/EmergencyContact' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [account]
+      operationId: createEmergencyContact
+      summary: Create emergency contact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmergencyContactInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmergencyContact' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /me/emergency-contacts/{contactId}:
+    parameters:
+      - { name: contactId, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+    patch:
+      tags: [account]
+      operationId: updateEmergencyContact
+      summary: Update emergency contact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmergencyContactInput' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmergencyContact' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [account]
+      operationId: deleteEmergencyContact
+      summary: Delete emergency contact
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /me/places:
+    get:
+      tags: [account]
+      operationId: listSavedPlaces
+      summary: List saved places
+      responses:
+        '200':
+          description: Saved places
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SavedPlace' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [account]
+      operationId: createSavedPlace
+      summary: Create saved place
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SavedPlaceInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedPlace' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /me/places/{placeId}:
+    parameters:
+      - { name: placeId, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+    patch:
+      tags: [account]
+      operationId: updateSavedPlace
+      summary: Update saved place
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SavedPlaceInput' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedPlace' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [account]
+      operationId: deleteSavedPlace
+      summary: Delete saved place
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /me/devices:
+    put:
+      tags: [account]
+      operationId: registerDevice
+      summary: Register or refresh this device's Expo push token (upsert by device_id)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Device' }
+      responses:
+        '204': { description: Registered }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /me/devices/{deviceId}:
+    delete:
+      tags: [account]
+      operationId: unregisterDevice
+      summary: Unregister device
+      parameters:
+        - { name: deviceId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Removed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /me/notifications:
+    get:
+      tags: [account]
+      operationId: listNotifications
+      summary: List notifications
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: In-app notification inbox
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /me/notifications/read:
+    post:
+      tags: [account]
+      operationId: markNotificationsRead
+      summary: Mark notifications read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids:
+                  type: array
+                  items: { $ref: '#/components/schemas/Uuid' }
+                  description: Omit to mark all as read
+      responses:
+        '204': { description: Marked }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /me/blocks:
+    get:
+      tags: [account]
+      operationId: listBlockedUsers
+      summary: List blocked users
+      responses:
+        '200':
+          description: Users I have blocked
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PublicProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [account]
+      operationId: blockUser
+      summary: Block a user — you will never be matched with them again (both directions)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '204': { description: Blocked }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /me/blocks/{userId}:
+    delete:
+      tags: [account]
+      operationId: unblockUser
+      summary: Unblock user
+      parameters:
+        - { name: userId, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+      responses:
+        '204': { description: Unblocked }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /me/commute-alerts:
+    get:
+      tags: [account]
+      operationId: listCommuteAlerts
+      summary: List commute alerts
+      responses:
+        '200':
+          description: Standing "tell me when a driver goes my way" alerts
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CommuteAlert' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [account]
+      operationId: createCommuteAlert
+      summary: Create commute alert
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CommuteAlertInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommuteAlert' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /me/commute-alerts/{alertId}:
+    delete:
+      tags: [account]
+      operationId: deleteCommuteAlert
+      summary: Delete commute alert
+      parameters:
+        - { name: alertId, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ───────────────────────────── users / orgs ─────────────────────────────
+  /users/{userId}:
+    get:
+      tags: [users]
+      operationId: getPublicProfile
+      summary: Public profile (only visible to users who share a booking or search result)
+      parameters:
+        - { name: userId, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+      responses:
+        '200':
+          description: Public profile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicProfile' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/{userId}/reviews:
+    get:
+      tags: [users]
+      operationId: listUserReviews
+      summary: List user reviews
+      parameters:
+        - { name: userId, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Revealed reviews, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /me/organizations:
+    get:
+      tags: [organizations]
+      operationId: listMyMemberships
+      summary: List my memberships
+      responses:
+        '200':
+          description: My organisation memberships
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Membership' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /organizations/join:
+    post:
+      tags: [organizations]
+      operationId: joinOrganization
+      summary: Join by invite code (immediate/pending) or by work email (sends a verification link)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JoinOrganization' }
+      responses:
+        '202':
+          description: Membership created (status `pending` until verified/approved)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Membership' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /me/organizations/{membershipId}:
+    delete:
+      tags: [organizations]
+      operationId: leaveOrganization
+      summary: Leave organization
+      parameters:
+        - {
+            name: membershipId,
+            in: path,
+            required: true,
+            schema: { $ref: '#/components/schemas/Uuid' },
+          }
+      responses:
+        '204': { description: Left; future org-only bookings are cancelled free of charge }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ───────────────────────────── driver ─────────────────────────────
+  /driver/profile:
+    get:
+      tags: [driver]
+      operationId: getDriverProfile
+      summary: Get driver profile
+      responses:
+        '200':
+          description: Driver profile (status `not_applied` if never applied)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DriverProfile' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /driver/apply:
+    post:
+      tags: [driver]
+      operationId: applyAsDriver
+      summary: Submit the driver application for ops review (needs licence, ≥1 vehicle, payout account)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code_of_conduct_accepted]
+              properties:
+                code_of_conduct_accepted: { type: boolean, const: true }
+      responses:
+        '202':
+          description: Application submitted (`pending_review`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DriverProfile' }
+        '409':
+          description: '`kyc_required`, `licence_required`, `vehicle_required` or `payout_account_required`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /driver/licence:
+    put:
+      tags: [driver]
+      operationId: submitDriverLicence
+      summary: Submit driver licence
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [licence_number, expiry_date, front, back]
+              properties:
+                licence_number: { type: string, minLength: 5, maxLength: 20 }
+                expiry_date: { type: string, format: date }
+                front: { type: string, format: binary }
+                back: { type: string, format: binary }
+      responses:
+        '202':
+          description: Licence verification started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KycVerification' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /driver/vehicles:
+    get:
+      tags: [driver]
+      operationId: listVehicles
+      summary: List vehicles
+      responses:
+        '200':
+          description: My vehicles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Vehicle' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [driver]
+      operationId: createVehicle
+      summary: Create vehicle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VehicleInput' }
+      responses:
+        '201':
+          description: Created (status `pending` until documents are reviewed)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vehicle' }
+        '409':
+          description: '`plate_already_registered`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /driver/vehicles/{vehicleId}:
+    parameters:
+      - { name: vehicleId, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+    get:
+      tags: [driver]
+      operationId: getVehicle
+      summary: Get vehicle
+      responses:
+        '200':
+          description: Vehicle
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vehicle' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [driver]
+      operationId: updateVehicle
+      summary: Update vehicle
+      description: Changing plate/make/model resets status to `pending`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VehicleUpdate' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vehicle' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [driver]
+      operationId: retireVehicle
+      summary: Retire vehicle
+      responses:
+        '204': { description: Retired }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /driver/vehicles/{vehicleId}/documents:
+    put:
+      tags: [driver]
+      operationId: uploadVehicleDocuments
+      summary: Upload vehicle documents
+      parameters:
+        - {
+            name: vehicleId,
+            in: path,
+            required: true,
+            schema: { $ref: '#/components/schemas/Uuid' },
+          }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                photo_front: { type: string, format: binary, description: Plate must be readable }
+                photo_side: { type: string, format: binary }
+                photo_interior: { type: string, format: binary }
+                vehicle_licence: { type: string, format: binary }
+                vehicle_licence_expiry: { type: string, format: date }
+                insurance_certificate: { type: string, format: binary }
+                insurance_expiry: { type: string, format: date }
+      responses:
+        '200':
+          description: Updated vehicle
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vehicle' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /banks:
+    get:
+      tags: [driver]
+      operationId: listBanks
+      summary: Nigerian banks supported for payouts (cached from Paystack)
+      responses:
+        '200':
+          description: Banks
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Bank' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /driver/payout-account:
+    get:
+      tags: [driver]
+      operationId: getPayoutAccount
+      summary: Get payout account
+      responses:
+        '200':
+          description: Payout account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayoutAccount' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [driver]
+      operationId: setPayoutAccount
+      summary: Set the payout bank account (resolved via Paystack; name must match the NIN name)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PayoutAccountInput' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayoutAccount' }
+        '409':
+          description: '`account_name_mismatch`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /driver/earnings:
+    get:
+      tags: [driver]
+      operationId: getEarningsSummary
+      summary: Get earnings summary
+      parameters:
+        - name: period
+          in: query
+          schema: { type: string, enum: [today, week, month, all], default: week }
+      responses:
+        '200':
+          description: Earnings summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EarningsSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /driver/payouts:
+    get:
+      tags: [driver]
+      operationId: listPayouts
+      summary: List payouts
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Payout history
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayoutPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [driver]
+      operationId: requestPayout
+      summary: Request payout
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount_kobo]
+              properties:
+                amount_kobo: { $ref: '#/components/schemas/Kobo' }
+      responses:
+        '201':
+          description: Payout queued (may be `held_for_review`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payout' }
+        '409':
+          description: '`insufficient_funds`, `below_minimum_payout` or `payout_on_hold`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  # ───────────────────────────── routes ─────────────────────────────
+  /driver/routes/preview:
+    post:
+      tags: [routes]
+      operationId: previewRoutes
+      summary: Get up to 3 route alternatives (traffic-aware) with a fare preview
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoutePreviewRequest' }
+      responses:
+        '200':
+          description: Alternatives; pass `alternative_id` to create the route (valid 30 min)
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 3
+                items: { $ref: '#/components/schemas/RouteAlternative' }
+        '422':
+          description: '`outside_service_area` or validation errors'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /driver/routes:
+    get:
+      tags: [routes]
+      operationId: listRoutes
+      summary: List routes
+      responses:
+        '200':
+          description: My routes
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Route' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [routes]
+      operationId: createRoute
+      summary: Create route
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RouteCreate' }
+      responses:
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '201':
+          description: Created; trips for the next 7 days are generated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Route' }
+        '409':
+          description: '`driver_not_approved`, `alternative_expired`, `overlapping_route`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /driver/routes/{routeId}:
+    parameters:
+      - { name: routeId, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+    get:
+      tags: [routes]
+      operationId: getRoute
+      summary: Get route
+      responses:
+        '200':
+          description: Route
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Route' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [routes]
+      operationId: updateRoute
+      summary: Update route
+      description: Changes apply to trips generated after the change; existing trips keep their snapshot.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RouteUpdate' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Route' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [routes]
+      operationId: deleteRoute
+      summary: Delete route
+      description: Deactivates the route; future trips without bookings are cancelled, trips with bookings must be cancelled explicitly.
+      responses:
+        '204': { description: Deactivated }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ───────────────────────────── trips (driver) ─────────────────────────────
+  /driver/trips:
+    get:
+      tags: [trips]
+      operationId: listDriverTrips
+      summary: List driver trips
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - name: status
+          in: query
+          schema:
+            type: array
+            items: { $ref: '#/components/schemas/TripStatus' }
+          style: form
+          explode: false
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: My trips
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DriverTripPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [trips]
+      operationId: createAdHocTrip
+      summary: One-off trip on an existing route at a specific time (≥ 30 min ahead) — T1
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [route_id, departure_at]
+              properties:
+                route_id: { $ref: '#/components/schemas/Uuid' }
+                departure_at: { $ref: '#/components/schemas/Timestamp' }
+                seats_offered: { type: integer, minimum: 1, maximum: 4 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DriverTrip' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /driver/trips/{tripId}:
+    parameters:
+      - $ref: '#/components/parameters/TripId'
+    get:
+      tags: [trips]
+      operationId: getDriverTrip
+      summary: Trip with manifest (riders, pickup order, statuses)
+      responses:
+        '200':
+          description: Trip
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DriverTrip' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [trips]
+      operationId: shiftTripDeparture
+      summary: Shift departure by ≤ 15 min (riders notified and may cancel free)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [departure_at]
+              properties:
+                departure_at: { $ref: '#/components/schemas/Timestamp' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DriverTrip' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /driver/trips/{tripId}/start:
+    post:
+      tags: [trips]
+      operationId: startTrip
+      summary: T2 — scheduled → in_progress (accepted bookings → driver_en_route)
+      parameters:
+        - $ref: '#/components/parameters/TripId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LocationStamp' }
+      responses:
+        '200':
+          description: Started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DriverTrip' }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+
+  /driver/trips/{tripId}/end:
+    post:
+      tags: [trips]
+      operationId: endTrip
+      summary: T5 — in_progress → completed (picked-up bookings auto-complete)
+      parameters:
+        - $ref: '#/components/parameters/TripId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LocationStamp' }
+      responses:
+        '200':
+          description: Completed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DriverTrip' }
+        '409':
+          description: '`invalid_transition` or `unresolved_bookings` (some riders not yet picked up / marked no-show)'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /driver/trips/{tripId}/cancel:
+    post:
+      tags: [trips]
+      operationId: cancelTrip
+      summary: T3 — scheduled → cancelled (active bookings → cancelled_by_driver)
+      parameters:
+        - $ref: '#/components/parameters/TripId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReasonInput' }
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DriverTrip' }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+
+  /driver/trips/{tripId}/abort:
+    post:
+      tags: [trips]
+      operationId: abortTrip
+      summary: T6 — emergency end with riders aboard (breakdown, accident, police stop)
+      parameters:
+        - $ref: '#/components/parameters/TripId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, enum: [breakdown, accident, police_stop, safety, other] }
+                note: { type: string, maxLength: 500 }
+                location: { $ref: '#/components/schemas/LatLng' }
+      responses:
+        '200':
+          description: Aborted; ops alerted, incident created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DriverTrip' }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+
+  /driver/trips/{tripId}/locations:
+    post:
+      tags: [trips]
+      operationId: uploadLocationPings
+      summary: Batch upload of GPS pings (every ~30 s while in progress; realtime goes over the WebSocket)
+      parameters:
+        - $ref: '#/components/parameters/TripId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LocationBatch' }
+      responses:
+        '202': { description: Accepted }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+
+  # ───────────────────────────── search / places ─────────────────────────────
+  /search/trips:
+    post:
+      tags: [search]
+      operationId: searchTrips
+      summary: Find trips matching a rider's commute (docs/ARCHITECTURE.md §5)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SearchRequest' }
+      responses:
+        '200':
+          description: Ranked matches (max 20)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchResponse' }
+        '422':
+          description: '`outside_service_area` or validation errors'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /trips/{tripId}:
+    get:
+      tags: [search]
+      operationId: getTripPublic
+      summary: Rider-facing trip detail (route, driver, vehicle with masked plate)
+      parameters:
+        - $ref: '#/components/parameters/TripId'
+      responses:
+        '200':
+          description: Trip
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TripPublic' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /stops:
+    get:
+      tags: [places]
+      operationId: listNearbyStops
+      summary: List nearby stops
+      parameters:
+        - {
+            name: lat,
+            in: query,
+            required: true,
+            schema: { type: number, minimum: -90, maximum: 90 },
+          }
+        - {
+            name: lng,
+            in: query,
+            required: true,
+            schema: { type: number, minimum: -180, maximum: 180 },
+          }
+        - {
+            name: radius_m,
+            in: query,
+            schema: { type: integer, minimum: 50, maximum: 2000, default: 800 },
+          }
+      responses:
+        '200':
+          description: Curated stops, nearest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Stop' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /places/autocomplete:
+    get:
+      tags: [places]
+      operationId: autocompletePlaces
+      summary: Address/POI suggestions biased to the service area (proxies Google Places; session-token billed)
+      parameters:
+        - {
+            name: q,
+            in: query,
+            required: true,
+            schema: { type: string, minLength: 2, maxLength: 120 },
+          }
+        - { name: session_token, in: query, required: true, schema: { type: string } }
+        - { name: lat, in: query, schema: { type: number } }
+        - { name: lng, in: query, schema: { type: number } }
+      responses:
+        '200':
+          description: Suggestions (curated stops first)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PlaceSuggestion' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /places/{placeId}:
+    get:
+      tags: [places]
+      operationId: getPlace
+      summary: Get place
+      parameters:
+        - { name: placeId, in: path, required: true, schema: { type: string } }
+        - { name: session_token, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Resolved place
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlaceDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ───────────────────────────── bookings ─────────────────────────────
+  /bookings:
+    get:
+      tags: [bookings]
+      operationId: listBookings
+      summary: List bookings
+      parameters:
+        - name: role
+          in: query
+          schema: { type: string, enum: [rider, driver], default: rider }
+        - name: scope
+          in: query
+          schema: { type: string, enum: [active, upcoming, past, all], default: all }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: My bookings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [bookings]
+      operationId: createBooking
+      summary: B1 — request a seat (places a wallet hold)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingCreate' }
+      responses:
+        '201':
+          description: Booking `requested` (or `accepted` if the trip auto-accepts)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '402':
+          description: '`insufficient_funds` — includes `shortfall_kobo`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409':
+          description: '`seat_unavailable`, `match_expired`, `quote_changed`, `overlapping_booking`, `kyc_required`, `not_eligible`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /bookings/{bookingId}:
+    get:
+      tags: [bookings]
+      operationId: getBooking
+      summary: Booking as seen by the caller (rider sees the PIN; driver sees attempts left)
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      responses:
+        '200':
+          description: Booking
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /bookings/{bookingId}/events:
+    get:
+      tags: [bookings]
+      operationId: listBookingEvents
+      summary: List booking events
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      responses:
+        '200':
+          description: Timeline, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/BookingEvent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /bookings/{bookingId}/cancellation-quote:
+    get:
+      tags: [bookings]
+      operationId: getCancellationQuote
+      summary: What cancelling now would cost (show before confirming)
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      responses:
+        '200':
+          description: Quote (valid ~60 s; the server re-evaluates on cancel)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CancellationQuote' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /bookings/{bookingId}/cancel:
+    post:
+      tags: [bookings]
+      operationId: cancelBooking
+      summary: B5/B8/B11/B15 (rider) or B9/B12/B16 (driver) — cancel; fee per the quote
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CancelInput' }
+      responses:
+        '200':
+          description: Cancelled booking
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+
+  /bookings/{bookingId}/accept:
+    post:
+      tags: [bookings]
+      operationId: acceptBooking
+      summary: B2 — driver accepts (decrements seats, generates the PIN)
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '409':
+          description: '`invalid_transition`, `request_expired`, `seat_unavailable`, `detour_budget_exceeded`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /bookings/{bookingId}/decline:
+    post:
+      tags: [bookings]
+      operationId: declineBooking
+      summary: B3 — driver declines (hold released, no penalty)
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReasonInput' }
+      responses:
+        '200':
+          description: Declined
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+
+  /bookings/{bookingId}/arrived:
+    post:
+      tags: [bookings]
+      operationId: markArrived
+      summary: B10 — driver is at the pickup (geofence-checked server-side; starts the wait timer)
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LocationStamp' }
+      responses:
+        '200':
+          description: Arrived
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+
+  /bookings/{bookingId}/verify-pin:
+    post:
+      tags: [bookings]
+      operationId: verifyPin
+      summary: B13 — driver enters the rider's PIN → picked_up
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PinInput' }
+      responses:
+        '200':
+          description: Picked up
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+        '422':
+          description: '`pin_incorrect` (with `attempts_left`) or `pin_locked` (rider must confirm in their app)'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /bookings/{bookingId}/confirm-boarded:
+    post:
+      tags: [bookings]
+      operationId: confirmBoarded
+      summary: B13 fallback — rider confirms they're in the car (after PIN lockout)
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LocationStamp' }
+      responses:
+        '200':
+          description: Picked up (flagged `pin_override`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+
+  /bookings/{bookingId}/no-show:
+    post:
+      tags: [bookings]
+      operationId: markNoShow
+      summary: B14 — driver marks the rider absent after the grace period (no-show fee)
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LocationStamp' }
+      responses:
+        '200':
+          description: No-show recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '409':
+          description: '`invalid_transition`, `grace_period_running` (with `retry_after_s`), `rider_reported_present`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+
+  /bookings/{bookingId}/drop-off:
+    post:
+      tags: [bookings]
+      operationId: dropOff
+      summary: B17 — driver drops the rider off → completed (fare captured)
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LocationStamp' }
+      responses:
+        '200':
+          description: Completed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+
+  /bookings/{bookingId}/confirm-dropoff:
+    post:
+      tags: [bookings]
+      operationId: confirmDropoff
+      summary: B17 alternative — rider confirms they were dropped off
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LocationStamp' }
+      responses:
+        '200':
+          description: Completed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+
+  /bookings/{bookingId}/here:
+    post:
+      tags: [bookings]
+      operationId: imAtPickup
+      summary: Rider says "I'm at the stop" (shares location with the driver for 10 min; blocks no-show)
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LocationStamp' }
+      responses:
+        '204': { description: Recorded }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+
+  /bookings/{bookingId}/messages:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    get:
+      tags: [bookings]
+      operationId: listMessages
+      summary: List messages
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Masked chat between rider and driver, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessagePage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [bookings]
+      operationId: sendMessage
+      summary: Send message
+      description: Phone numbers are redacted server-side. Chat closes 72 h after the booking ends.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MessageInput' }
+      responses:
+        '201':
+          description: Sent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /bookings/{bookingId}/rating:
+    post:
+      tags: [bookings]
+      operationId: rateBooking
+      summary: Rate the other party (revealed when both rated or after 72 h)
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RatingInput' }
+      responses:
+        '201': { description: Rated }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /bookings/{bookingId}/share-link:
+    post:
+      tags: [safety]
+      operationId: createShareLink
+      summary: Live trip link for an emergency contact (also SMS'd when `send_to_contacts`)
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                send_to_contacts: { type: boolean, default: false }
+      responses:
+        '201':
+          description: Link
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShareLink' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /bookings/{bookingId}/disputes:
+    post:
+      tags: [bookings]
+      operationId: openDispute
+      summary: Open dispute
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DisputeInput' }
+      responses:
+        '201':
+          description: Dispute opened (ops reviews within 48 h)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Incident' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /share/{token}:
+    get:
+      tags: [safety]
+      operationId: getSharedTrip
+      summary: Public live-trip view for emergency contacts (no auth; poll every 10 s)
+      security: []
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string, minLength: 20 } }
+      responses:
+        '200':
+          description: Trip snapshot
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SharedTripView' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { description: Link expired }
+
+  # ───────────────────────────── plans ─────────────────────────────
+  /plans:
+    get:
+      tags: [plans]
+      operationId: listPlans
+      summary: List plans
+      parameters:
+        - name: role
+          in: query
+          schema: { type: string, enum: [rider, driver], default: rider }
+      responses:
+        '200':
+          description: Standing bookings
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Plan' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [plans]
+      operationId: createPlan
+      summary: Ride with this driver every chosen weekday (driver approves once)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlanCreate' }
+      responses:
+        '201':
+          description: Plan `pending_driver`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /plans/{planId}:
+    parameters:
+      - { name: planId, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+    get:
+      tags: [plans]
+      operationId: getPlan
+      summary: Get plan
+      responses:
+        '200':
+          description: Plan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [plans]
+      operationId: updatePlan
+      summary: Rider pauses/resumes/ends; driver approves/rejects
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [pause, resume, end, approve, reject] }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '409': { $ref: '#/components/responses/InvalidTransition' }
+
+  /plans/{planId}/skip:
+    post:
+      tags: [plans]
+      operationId: skipPlanDay
+      summary: Skip plan day
+      parameters:
+        - { name: planId, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [date]
+              properties:
+                date: { type: string, format: date }
+      responses:
+        '204': { description: Day skipped (free if before the late-cancel window) }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ───────────────────────────── wallet ─────────────────────────────
+  /wallet:
+    get:
+      tags: [wallet]
+      operationId: getWallet
+      summary: Get wallet
+      responses:
+        '200':
+          description: Balances
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Wallet' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /wallet/transactions:
+    get:
+      tags: [wallet]
+      operationId: listWalletTransactions
+      summary: List wallet transactions
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Ledger statement, newest first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WalletTransactionPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /wallet/top-ups:
+    post:
+      tags: [wallet]
+      operationId: createTopUp
+      summary: Start a Paystack top-up; open `authorization_url` (card/USSD) or show bank details
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TopUpCreate' }
+      responses:
+        '201':
+          description: Top-up initialised
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TopUp' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /wallet/top-ups/{reference}:
+    get:
+      tags: [wallet]
+      operationId: getTopUp
+      summary: Poll after returning from checkout (server re-verifies with Paystack)
+      parameters:
+        - { name: reference, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TopUp' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ───────────────────────────── safety ─────────────────────────────
+  /sos:
+    post:
+      tags: [safety]
+      operationId: triggerSos
+      summary: Emergency — alerts Orbyt safety and emergency contacts with live location
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SosCreate' }
+      responses:
+        '201':
+          description: SOS raised
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SosEvent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /sos/{sosId}:
+    get:
+      tags: [safety]
+      operationId: getSos
+      summary: Get SOS
+      parameters:
+        - { name: sosId, in: path, required: true, schema: { $ref: '#/components/schemas/Uuid' } }
+      responses:
+        '200':
+          description: SOS status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SosEvent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /incidents:
+    get:
+      tags: [safety]
+      operationId: listMyIncidents
+      summary: List my incidents
+      responses:
+        '200':
+          description: Reports I've filed
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Incident' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [safety]
+      operationId: reportIncident
+      summary: Report incident
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IncidentCreate' }
+      responses:
+        '201':
+          description: Reported
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Incident' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /incidents/{incidentId}:
+    get:
+      tags: [safety]
+      operationId: getIncident
+      summary: Get incident
+      parameters:
+        - {
+            name: incidentId,
+            in: path,
+            required: true,
+            schema: { $ref: '#/components/schemas/Uuid' },
+          }
+      responses:
+        '200':
+          description: Incident
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Incident' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ───────────────────────────── config / realtime ─────────────────────────────
+  /config:
+    get:
+      tags: [config]
+      operationId: getAppConfig
+      summary: Public tunables (cache 10 min; ops can change without a release)
+      security: []
+      responses:
+        '200':
+          description: Config
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppConfig' }
+
+  /realtime/ticket:
+    post:
+      tags: [realtime]
+      operationId: createRealtimeTicket
+      summary: Short-lived ticket to open the WebSocket (`wss://…/ws/v1/?ticket=…`), see docs/api/REALTIME.md
+      responses:
+        '201':
+          description: Ticket (single use, 60 s)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RealtimeTicket' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /webhooks/paystack:
+    post:
+      tags: [webhooks]
+      operationId: paystackWebhook
+      summary: Paystack events (charge.success, transfer.success/failed/reversed)
+      description: Verified with HMAC-SHA512 of the raw body using the Paystack secret key; the server also re-queries the transaction before crediting.
+      security:
+        - paystackSignature: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event, data]
+              properties:
+                event: { type: string }
+                data: { type: object }
+      responses:
+        '200': { description: Acknowledged }
+        '401': { description: Bad signature }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    paystackSignature:
+      type: apiKey
+      in: header
+      name: x-paystack-signature
+
+  parameters:
+    BookingId:
+      name: bookingId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Uuid' }
+    TripId:
+      name: tripId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Uuid' }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from the previous page's `next_cursor`
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client-generated UUID; retries with the same key return the original result for 24 h
+      schema: { $ref: '#/components/schemas/Uuid' }
+
+  responses:
+    Unauthorized:
+      description: Missing/expired token (`token_expired`, `token_invalid`)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: Not allowed (`forbidden`, `account_suspended`)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: Not found (or not visible to you)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: Conflicts with current state
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    InvalidTransition:
+      description: '`invalid_transition` — the object is not in a state that allows this action; refetch it'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ValidationError:
+      description: '`validation_error` with per-field messages in `errors`'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooManyRequests:
+      description: Rate limited (`rate_limited`); see `Retry-After`
+      headers:
+        Retry-After:
+          schema: { type: integer, minimum: 0, maximum: 1000000 }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    # ── primitives ──
+    Uuid:
+      type: string
+      format: uuid
+    Timestamp:
+      type: string
+      format: date-time
+    Kobo:
+      type: integer
+      format: int64
+      minimum: 0
+      maximum: 100000000000
+      description: Amount in kobo (1 NGN = 100 kobo); max ₦1bn
+      examples: [71000]
+    SignedKobo:
+      type: integer
+      format: int64
+      minimum: -100000000000
+      maximum: 100000000000
+      description: Signed amount in kobo (credit +, debit −)
+    LatLng:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat: { type: number, minimum: -90, maximum: 90, examples: [9.0765] }
+        lng: { type: number, minimum: -180, maximum: 180, examples: [7.3986] }
+    EncodedPolyline:
+      type: string
+      description: Google encoded polyline, precision 5
+    PhoneE164NG:
+      type: string
+      pattern: '^\+234[789]\d{9}$'
+      examples: ['+2348031234567']
+    TimeOfDay:
+      type: string
+      pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+      description: HH:MM in Africa/Lagos
+      examples: ['07:10']
+    Weekday:
+      type: string
+      enum: [mon, tue, wed, thu, fri, sat, sun]
+    Rating:
+      type: object
+      required: [average, count]
+      properties:
+        average: { type: [number, 'null'], minimum: 1, maximum: 5, examples: [4.8] }
+        count: { type: integer, minimum: 0, examples: [128] }
+
+    Problem:
+      type: object
+      description: RFC 9457 problem details with a stable machine-readable `code`
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri, examples: ['https://orbyt.ng/errors/seat_unavailable'] }
+        title: { type: string, examples: ['That seat was just taken'] }
+        status: { type: integer, minimum: 0, maximum: 1000000 }
+        detail: { type: string }
+        code:
+          type: string
+          description: |
+            Stable error code. Known values: validation_error, token_expired, token_invalid, forbidden,
+            account_suspended, not_found, rate_limited, otp_invalid, otp_expired, kyc_required,
+            invalid_transition, seat_unavailable, match_expired, quote_changed, overlapping_booking,
+            not_eligible, insufficient_funds, request_expired, detour_budget_exceeded, pin_incorrect,
+            pin_locked, grace_period_running, rider_reported_present, unresolved_bookings,
+            outside_service_area, plate_already_registered, account_name_mismatch, driver_not_approved,
+            alternative_expired, overlapping_route, below_minimum_payout, payout_on_hold,
+            licence_required, vehicle_required, payout_account_required, chat_closed, already_rated.
+          examples: [seat_unavailable]
+        errors:
+          type: object
+          description: Field → messages (validation_error)
+          additionalProperties:
+            type: array
+            items: { type: string }
+        attempts_left: { type: integer, minimum: 0 }
+        retry_after_s: { type: integer, minimum: 0 }
+        shortfall_kobo: { $ref: '#/components/schemas/Kobo' }
+        current_status: { type: string, description: Current state for invalid_transition }
+
+    # ── auth ──
+    OtpRequest:
+      type: object
+      required: [phone]
+      properties:
+        phone: { $ref: '#/components/schemas/PhoneE164NG' }
+        channel: { type: string, enum: [sms, whatsapp, voice], default: sms }
+    OtpRequestResult:
+      type: object
+      required: [request_id, expires_in_s, resend_after_s]
+      properties:
+        request_id: { $ref: '#/components/schemas/Uuid' }
+        expires_in_s: { type: integer, minimum: 0, maximum: 1000000, examples: [300] }
+        resend_after_s: { type: integer, minimum: 0, maximum: 1000000, examples: [45] }
+    DeviceInfo:
+      type: object
+      required: [device_id, platform]
+      properties:
+        device_id: { type: string, maxLength: 128 }
+        platform: { type: string, enum: [ios, android, web] }
+        app_version: { type: string, examples: ['0.1.0'] }
+    OtpVerify:
+      type: object
+      required: [request_id, phone, code, device]
+      properties:
+        request_id: { $ref: '#/components/schemas/Uuid' }
+        phone: { $ref: '#/components/schemas/PhoneE164NG' }
+        code: { type: string, pattern: '^\d{6}$', examples: ['482915'] }
+        device: { $ref: '#/components/schemas/DeviceInfo' }
+    RefreshRequest:
+      type: object
+      required: [refresh]
+      properties:
+        refresh: { type: string }
+    TokenPair:
+      type: object
+      required: [access, refresh, access_expires_at, refresh_expires_at]
+      properties:
+        access: { type: string, description: 'JWT, 15 min' }
+        refresh: { type: string, description: 'Rotating refresh token, 30 days' }
+        access_expires_at: { $ref: '#/components/schemas/Timestamp' }
+        refresh_expires_at: { $ref: '#/components/schemas/Timestamp' }
+    AuthResult:
+      allOf:
+        - $ref: '#/components/schemas/TokenPair'
+        - type: object
+          required: [user, is_new_user]
+          properties:
+            user: { $ref: '#/components/schemas/Me' }
+            is_new_user: { type: boolean }
+
+    # ── account ──
+    KycStatus:
+      type: string
+      enum: [unverified, pending, verified, rejected]
+    DriverStatus:
+      type: string
+      enum: [not_applied, incomplete, pending_review, approved, rejected, suspended]
+    Gender:
+      type: string
+      enum: [female, male, undisclosed]
+    Onboarding:
+      type: object
+      description: Drives the app's onboarding redirect; `complete` = all required steps done
+      required: [profile, identity, emergency_contact, complete]
+      properties:
+        profile: { type: boolean }
+        identity: { type: boolean, description: KYC verified }
+        emergency_contact: { type: boolean }
+        complete: { type: boolean }
+    MembershipSummary:
+      type: object
+      required: [organization_id, name, status]
+      properties:
+        organization_id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string, examples: ['Federal Ministry of Works'] }
+        status: { type: string, enum: [pending, approved, rejected, revoked] }
+    Me:
+      type: object
+      required:
+        [
+          id,
+          phone,
+          display_name,
+          kyc_status,
+          account_status,
+          rating,
+          onboarding,
+          driver_status,
+          organizations,
+          prefers_women_only,
+          default_share_trip,
+          created_at,
+        ]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        phone: { $ref: '#/components/schemas/PhoneE164NG' }
+        full_name: { type: [string, 'null'], examples: ['Amaka Obi'] }
+        display_name: { type: string, examples: ['Amaka'] }
+        gender: { oneOf: [{ $ref: '#/components/schemas/Gender' }, { type: 'null' }] }
+        date_of_birth: { type: [string, 'null'], format: date }
+        photo_url: { type: [string, 'null'], format: uri }
+        kyc_status: { $ref: '#/components/schemas/KycStatus' }
+        account_status: { type: string, enum: [active, suspended, banned] }
+        rating: { $ref: '#/components/schemas/Rating' }
+        onboarding: { $ref: '#/components/schemas/Onboarding' }
+        driver_status: { $ref: '#/components/schemas/DriverStatus' }
+        organizations:
+          type: array
+          items: { $ref: '#/components/schemas/MembershipSummary' }
+        prefers_women_only: { type: boolean }
+        default_share_trip: { type: boolean }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    MeUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        full_name:
+          { type: string, minLength: 2, maxLength: 80, description: Rejected once KYC-verified }
+        display_name: { type: string, minLength: 1, maxLength: 30 }
+        gender: { $ref: '#/components/schemas/Gender' }
+        date_of_birth: { type: string, format: date, description: Must be 18+ }
+        prefers_women_only: { type: boolean }
+        default_share_trip: { type: boolean }
+    KycVerification:
+      type: object
+      required: [id, kind, status, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        kind:
+          {
+            type: string,
+            enum: [nin, selfie_liveness, drivers_licence, vehicle_licence, insurance, bank_account],
+          }
+        status: { type: string, enum: [pending, passed, failed, manual_review] }
+        failure_reason: { type: [string, 'null'] }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        reviewed_at: { type: [string, 'null'], format: date-time }
+    EmergencyContactInput:
+      type: object
+      required: [name, phone]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 60 }
+        phone: { $ref: '#/components/schemas/PhoneE164NG' }
+        relationship: { type: string, maxLength: 30, examples: [Sister] }
+        is_primary: { type: boolean, default: false }
+    EmergencyContact:
+      allOf:
+        - type: object
+          required: [id]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+        - $ref: '#/components/schemas/EmergencyContactInput'
+    SavedPlaceInput:
+      type: object
+      required: [label, name, location]
+      properties:
+        label: { type: string, enum: [home, work, custom] }
+        name: { type: string, maxLength: 60, examples: [Home] }
+        address: { type: string, maxLength: 200 }
+        location: { $ref: '#/components/schemas/LatLng' }
+        stop_id: { oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }] }
+    SavedPlace:
+      allOf:
+        - type: object
+          required: [id]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+        - $ref: '#/components/schemas/SavedPlaceInput'
+    Device:
+      allOf:
+        - $ref: '#/components/schemas/DeviceInfo'
+        - type: object
+          required: [expo_push_token]
+          properties:
+            expo_push_token:
+              { type: string, examples: ['ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]'] }
+    Notification:
+      type: object
+      required: [id, type, title, body, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        type: { type: string, examples: [booking_accepted] }
+        title: { type: string }
+        body: { type: string }
+        data: { type: object, description: 'Deep-link payload, e.g. { "booking_id": "…" }' }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        read_at: { type: [string, 'null'], format: date-time }
+    NotificationPage:
+      type: object
+      required: [results, next_cursor]
+      properties:
+        results: { type: array, items: { $ref: '#/components/schemas/Notification' } }
+        next_cursor: { type: [string, 'null'] }
+        unread_count: { type: integer, minimum: 0, maximum: 1000000 }
+    CommuteAlertInput:
+      type: object
+      required: [origin, destination, time_of_day, days_of_week]
+      properties:
+        origin: { $ref: '#/components/schemas/LatLng' }
+        destination: { $ref: '#/components/schemas/LatLng' }
+        time_of_day: { $ref: '#/components/schemas/TimeOfDay' }
+        days_of_week:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Weekday' }
+    CommuteAlert:
+      allOf:
+        - type: object
+          required: [id, active]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            active: { type: boolean }
+        - $ref: '#/components/schemas/CommuteAlertInput'
+
+    # ── users / orgs ──
+    VehicleSummary:
+      type: object
+      required: [make, model, colour, plate]
+      properties:
+        make: { type: string, examples: [Toyota] }
+        model: { type: string, examples: [Corolla] }
+        colour: { type: string, examples: [Silver] }
+        plate:
+          type: string
+          description: Masked (`ABJ 1•• ••`) until the caller has an accepted booking, then full
+          examples: ['ABJ 123 XY']
+        photo_url: { type: [string, 'null'], format: uri }
+    PublicProfile:
+      type: object
+      required: [id, display_name, rating, verified, completed_trips, member_since]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        display_name: { type: string, examples: [Amaka] }
+        photo_url: { type: [string, 'null'], format: uri }
+        rating: { $ref: '#/components/schemas/Rating' }
+        verified: { type: boolean, description: KYC verified }
+        completed_trips: { type: integer, minimum: 0, maximum: 1000000 }
+        member_since: { type: string, format: date }
+        same_org: { type: boolean, description: Shares an approved organisation with the caller }
+    Review:
+      type: object
+      required: [stars, created_at]
+      properties:
+        stars: { type: integer, minimum: 1, maximum: 5 }
+        tags: { type: array, items: { $ref: '#/components/schemas/RatingTag' } }
+        comment: { type: [string, 'null'] }
+        rater_display_name: { type: string }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    ReviewPage:
+      type: object
+      required: [results, next_cursor]
+      properties:
+        results: { type: array, items: { $ref: '#/components/schemas/Review' } }
+        next_cursor: { type: [string, 'null'] }
+    Membership:
+      type: object
+      required: [id, organization, role, status, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        organization:
+          type: object
+          required: [id, name, kind]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            name: { type: string }
+            kind: { type: string, enum: [company, government, estate, campus, other] }
+            logo_url: { type: [string, 'null'], format: uri }
+        role: { type: string, enum: [member, admin] }
+        status: { type: string, enum: [pending, approved, rejected, revoked] }
+        verified_via:
+          { type: [string, 'null'], enum: [email_domain, invite_code, admin_approval, csv, null] }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    JoinOrganization:
+      oneOf:
+        - type: object
+          required: [invite_code]
+          properties:
+            invite_code: { type: string, minLength: 4, maxLength: 20 }
+          additionalProperties: false
+        - type: object
+          required: [work_email]
+          properties:
+            work_email: { type: string, format: email }
+          additionalProperties: false
+
+    # ── driver ──
+    DriverProfile:
+      type: object
+      required: [status, rating, completed_trips, requirements]
+      properties:
+        status: { $ref: '#/components/schemas/DriverStatus' }
+        licence_expiry: { type: [string, 'null'], format: date }
+        rating: { $ref: '#/components/schemas/Rating' }
+        completed_trips: { type: integer, minimum: 0, maximum: 1000000 }
+        acceptance_rate: { type: [number, 'null'], minimum: 0, maximum: 1 }
+        cancel_strikes_30d: { type: integer, minimum: 0, maximum: 1000000 }
+        payout_hold: { type: boolean }
+        rejection_reason: { type: [string, 'null'] }
+        requirements:
+          type: object
+          description: Checklist for the onboarding screens
+          required: [kyc, licence, vehicle, payout_account, code_of_conduct]
+          properties:
+            kyc: { type: boolean }
+            licence: { type: boolean }
+            vehicle: { type: boolean }
+            payout_account: { type: boolean }
+            code_of_conduct: { type: boolean }
+    VehicleInput:
+      type: object
+      required: [make, model, colour, year, plate_number, seat_capacity]
+      properties:
+        make: { type: string, maxLength: 30 }
+        model: { type: string, maxLength: 30 }
+        colour: { type: string, maxLength: 20 }
+        year: { type: integer, minimum: 1995, maximum: 2030 }
+        plate_number:
+          { type: string, pattern: '^[A-Z]{3} ?\d{2,3} ?[A-Z]{2}$', examples: ['ABJ 123 XY'] }
+        seat_capacity: { type: integer, minimum: 2, maximum: 8, description: Including the driver }
+        is_default: { type: boolean }
+    VehicleUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        colour: { type: string, maxLength: 20 }
+        plate_number: { type: string, pattern: '^[A-Z]{3} ?\d{2,3} ?[A-Z]{2}$' }
+        seat_capacity: { type: integer, minimum: 2, maximum: 8 }
+        is_default: { type: boolean }
+    Vehicle:
+      allOf:
+        - $ref: '#/components/schemas/VehicleInput'
+        - type: object
+          required: [id, status, photos]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            status: { type: string, enum: [pending, approved, rejected, retired] }
+            photos: { type: array, items: { type: string, format: uri } }
+            vehicle_licence_expiry: { type: [string, 'null'], format: date }
+            insurance_expiry: { type: [string, 'null'], format: date }
+            rejection_reason: { type: [string, 'null'] }
+    Bank:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string, examples: ['058'] }
+        name: { type: string, examples: [Guaranty Trust Bank] }
+    PayoutAccountInput:
+      type: object
+      required: [bank_code, account_number]
+      properties:
+        bank_code: { type: string }
+        account_number: { type: string, pattern: '^\d{10}$', description: NUBAN }
+    PayoutAccount:
+      type: object
+      required: [bank_code, bank_name, account_number_last4, account_name, verified]
+      properties:
+        bank_code: { type: string }
+        bank_name: { type: string }
+        account_number_last4: { type: string, pattern: '^\d{4}$' }
+        account_name: { type: string }
+        verified: { type: boolean }
+    EarningsSummary:
+      type: object
+      required:
+        [
+          period,
+          completed_trips,
+          riders_carried,
+          gross_kobo,
+          platform_fee_kobo,
+          net_kobo,
+          pending_kobo,
+          available_kobo,
+        ]
+      properties:
+        period: { type: string, enum: [today, week, month, all] }
+        completed_trips: { type: integer, minimum: 0, maximum: 1000000 }
+        riders_carried: { type: integer, minimum: 0, maximum: 1000000 }
+        gross_kobo: { $ref: '#/components/schemas/Kobo' }
+        platform_fee_kobo: { $ref: '#/components/schemas/Kobo' }
+        net_kobo: { $ref: '#/components/schemas/Kobo' }
+        pending_kobo: { $ref: '#/components/schemas/Kobo', description: Clears after T+1 }
+        available_kobo: { $ref: '#/components/schemas/Kobo', description: Withdrawable now }
+    Payout:
+      type: object
+      required: [id, amount_kobo, status, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        amount_kobo: { $ref: '#/components/schemas/Kobo' }
+        status: { type: string, enum: [queued, held_for_review, processing, paid, failed] }
+        failure_reason: { type: [string, 'null'] }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        paid_at: { type: [string, 'null'], format: date-time }
+    PayoutPage:
+      type: object
+      required: [results, next_cursor]
+      properties:
+        results: { type: array, items: { $ref: '#/components/schemas/Payout' } }
+        next_cursor: { type: [string, 'null'] }
+
+    # ── routes / trips ──
+    NamedPoint:
+      type: object
+      required: [label, location]
+      properties:
+        label: { type: string, examples: ['Kubwa Phase 4 junction'] }
+        location: { $ref: '#/components/schemas/LatLng' }
+    RoutePreviewRequest:
+      type: object
+      required: [origin, destination, departure_time, seats_offered]
+      properties:
+        origin: { $ref: '#/components/schemas/NamedPoint' }
+        destination: { $ref: '#/components/schemas/NamedPoint' }
+        departure_time: { $ref: '#/components/schemas/TimeOfDay' }
+        seats_offered: { type: integer, minimum: 1, maximum: 4 }
+    RouteAlternative:
+      type: object
+      required: [alternative_id, summary, polyline, distance_m, duration_s, fare_preview]
+      properties:
+        alternative_id: { type: string, description: 'Opaque, valid 30 min' }
+        summary: { type: string, examples: ['via Kubwa Expressway'] }
+        polyline: { $ref: '#/components/schemas/EncodedPolyline' }
+        distance_m: { type: integer, minimum: 0, maximum: 1000000, examples: [24800] }
+        duration_s: { type: integer, minimum: 0, maximum: 1000000, examples: [2700] }
+        fare_preview: { $ref: '#/components/schemas/FareQuote' }
+    RouteSettings:
+      type: object
+      properties:
+        name: { type: string, maxLength: 40, examples: ['Kubwa → CBD'] }
+        departure_time: { $ref: '#/components/schemas/TimeOfDay' }
+        days_of_week:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Weekday' }
+        seats_offered: { type: integer, minimum: 1, maximum: 4 }
+        vehicle_id: { $ref: '#/components/schemas/Uuid' }
+        auto_accept: { type: boolean, default: false }
+        allow_detours: { type: boolean, default: false }
+        women_only: { type: boolean, default: false }
+        org_only: { type: boolean, default: false }
+        organization_id: { oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }] }
+    RouteCreate:
+      allOf:
+        - $ref: '#/components/schemas/RouteSettings'
+        - type: object
+          required: [alternative_id, name, departure_time, days_of_week, seats_offered, vehicle_id]
+          properties:
+            alternative_id: { type: string }
+    RouteUpdate:
+      allOf:
+        - $ref: '#/components/schemas/RouteSettings'
+        - type: object
+          minProperties: 1
+          properties:
+            active: { type: boolean }
+    Route:
+      allOf:
+        - $ref: '#/components/schemas/RouteSettings'
+        - type: object
+          required:
+            [
+              id,
+              name,
+              origin,
+              destination,
+              polyline,
+              distance_m,
+              duration_s,
+              departure_time,
+              days_of_week,
+              seats_offered,
+              vehicle_id,
+              active,
+            ]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            origin: { $ref: '#/components/schemas/NamedPoint' }
+            destination: { $ref: '#/components/schemas/NamedPoint' }
+            polyline: { $ref: '#/components/schemas/EncodedPolyline' }
+            distance_m: { type: integer, minimum: 0, maximum: 1000000 }
+            duration_s: { type: integer, minimum: 0, maximum: 1000000 }
+            active: { type: boolean }
+            fare_per_seat_kobo: { $ref: '#/components/schemas/Kobo' }
+    TripStatus:
+      type: string
+      enum: [scheduled, in_progress, completed, cancelled, missed, aborted]
+    ManifestItem:
+      type: object
+      required: [booking_id, status, rider, seats, pickup, dropoff, est_pickup_at, order]
+      properties:
+        booking_id: { $ref: '#/components/schemas/Uuid' }
+        status: { $ref: '#/components/schemas/BookingStatus' }
+        rider: { $ref: '#/components/schemas/PublicProfile' }
+        seats: { type: integer, minimum: 0, maximum: 1000000 }
+        pickup: { $ref: '#/components/schemas/MatchPoint' }
+        dropoff: { $ref: '#/components/schemas/MatchPoint' }
+        est_pickup_at: { $ref: '#/components/schemas/Timestamp' }
+        order: { type: integer, description: Pickup order along the route (1-based) }
+        expires_at:
+          { type: [string, 'null'], format: date-time, description: For requested bookings }
+    DriverTrip:
+      type: object
+      required:
+        [
+          id,
+          status,
+          service_date,
+          departure_at,
+          est_arrival_at,
+          origin,
+          destination,
+          polyline,
+          distance_m,
+          duration_s,
+          seats_offered,
+          seats_available,
+          fare_per_seat_kobo,
+          vehicle,
+          manifest,
+          version,
+          can,
+        ]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        route_id: { oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }] }
+        status: { $ref: '#/components/schemas/TripStatus' }
+        service_date: { type: string, format: date }
+        departure_at: { $ref: '#/components/schemas/Timestamp' }
+        est_arrival_at: { $ref: '#/components/schemas/Timestamp' }
+        origin: { $ref: '#/components/schemas/NamedPoint' }
+        destination: { $ref: '#/components/schemas/NamedPoint' }
+        polyline: { $ref: '#/components/schemas/EncodedPolyline' }
+        distance_m: { type: integer, minimum: 0, maximum: 1000000 }
+        duration_s: { type: integer, minimum: 0, maximum: 1000000 }
+        seats_offered: { type: integer, minimum: 0, maximum: 1000000 }
+        seats_available: { type: integer, minimum: 0, maximum: 1000000 }
+        fare_per_seat_kobo: { $ref: '#/components/schemas/Kobo' }
+        vehicle: { $ref: '#/components/schemas/VehicleSummary' }
+        manifest: { type: array, items: { $ref: '#/components/schemas/ManifestItem' } }
+        started_at: { type: [string, 'null'], format: date-time }
+        ended_at: { type: [string, 'null'], format: date-time }
+        version: { type: integer, minimum: 0, maximum: 1000000 }
+        can:
+          type: object
+          description: Actions the server will currently accept (drive button state from this)
+          required: [start, end, cancel, abort, shift]
+          properties:
+            start: { type: boolean }
+            end: { type: boolean }
+            cancel: { type: boolean }
+            abort: { type: boolean }
+            shift: { type: boolean }
+    DriverTripPage:
+      type: object
+      required: [results, next_cursor]
+      properties:
+        results: { type: array, items: { $ref: '#/components/schemas/DriverTrip' } }
+        next_cursor: { type: [string, 'null'] }
+    LocationPing:
+      type: object
+      required: [recorded_at, lat, lng]
+      properties:
+        recorded_at: { $ref: '#/components/schemas/Timestamp' }
+        lat: { type: number }
+        lng: { type: number }
+        accuracy_m: { type: number }
+        speed_mps: { type: number }
+        heading_deg: { type: integer, minimum: 0, maximum: 359 }
+        battery_pct: { type: integer, minimum: 0, maximum: 100 }
+        is_mocked: { type: boolean }
+    LocationBatch:
+      type: object
+      required: [pings]
+      properties:
+        pings:
+          type: array
+          minItems: 1
+          maxItems: 720
+          items: { $ref: '#/components/schemas/LocationPing' }
+    LocationStamp:
+      type: object
+      required: [location, recorded_at]
+      properties:
+        location: { $ref: '#/components/schemas/LatLng' }
+        accuracy_m: { type: number }
+        recorded_at: { $ref: '#/components/schemas/Timestamp' }
+
+    # ── search / places ──
+    Stop:
+      type: object
+      required: [id, name, location]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string, examples: ['Berger Junction bus stop'] }
+        landmark_hint: { type: [string, 'null'], examples: ['By the Total filling station'] }
+        location: { $ref: '#/components/schemas/LatLng' }
+        area: { type: [string, 'null'], examples: [Wuse] }
+        safe_after_dark: { type: boolean }
+        distance_m: { type: integer, description: From the query point (listNearbyStops only) }
+    PlaceSuggestion:
+      type: object
+      required: [place_id, primary_text]
+      properties:
+        place_id:
+          { type: string, description: 'Google place id, or `stop:<uuid>` for curated stops' }
+        primary_text: { type: string, examples: ['Jabi Lake Mall'] }
+        secondary_text: { type: [string, 'null'], examples: ['Bala Sokoto Way, Abuja'] }
+        is_stop: { type: boolean }
+    PlaceDetail:
+      type: object
+      required: [place_id, name, location]
+      properties:
+        place_id: { type: string }
+        name: { type: string }
+        address: { type: [string, 'null'] }
+        location: { $ref: '#/components/schemas/LatLng' }
+        in_service_area: { type: boolean }
+    SearchRequest:
+      type: object
+      required: [origin, destination, desired_pickup_at]
+      properties:
+        origin: { $ref: '#/components/schemas/LatLng' }
+        destination: { $ref: '#/components/schemas/LatLng' }
+        desired_pickup_at: { $ref: '#/components/schemas/Timestamp' }
+        seats: { type: integer, minimum: 1, maximum: 2, default: 1 }
+    MatchPoint:
+      type: object
+      required: [location, label, walk_m]
+      properties:
+        stop: { oneOf: [{ $ref: '#/components/schemas/Stop' }, { type: 'null' }] }
+        location: { $ref: '#/components/schemas/LatLng' }
+        label: { type: string, examples: ['Berger Junction bus stop'] }
+        walk_m: { type: integer, description: Estimated walking distance from/to the rider's point }
+    FareQuote:
+      type: object
+      description: Output of the pure fare function (docs/ARCHITECTURE.md §6); all kobo
+      required:
+        [
+          fare_config_version,
+          cost_share_per_seat_kobo,
+          driver_share_per_seat_kobo,
+          platform_fee_per_seat_kobo,
+          total_per_seat_kobo,
+          seats,
+          total_kobo,
+          org_pays_kobo,
+          rider_pays_kobo,
+        ]
+      properties:
+        fare_config_version: { type: integer, minimum: 0, maximum: 1000000 }
+        cost_share_per_seat_kobo: { $ref: '#/components/schemas/Kobo' }
+        driver_share_per_seat_kobo: { $ref: '#/components/schemas/Kobo' }
+        platform_fee_per_seat_kobo: { $ref: '#/components/schemas/Kobo' }
+        total_per_seat_kobo: { $ref: '#/components/schemas/Kobo' }
+        seats: { type: integer, minimum: 0, maximum: 1000000 }
+        total_kobo: { $ref: '#/components/schemas/Kobo' }
+        org_pays_kobo: { $ref: '#/components/schemas/Kobo' }
+        rider_pays_kobo: { $ref: '#/components/schemas/Kobo' }
+    MatchBadge:
+      type: string
+      enum: [same_org, women_only, org_only, auto_accept, verified_driver, top_rated]
+    MatchResult:
+      type: object
+      required:
+        [
+          match_token,
+          match_token_expires_at,
+          trip_id,
+          tier,
+          driver,
+          vehicle,
+          pickup,
+          dropoff,
+          departure_at,
+          est_pickup_at,
+          est_dropoff_at,
+          seats_available,
+          fare,
+          badges,
+        ]
+      properties:
+        match_token:
+          type: string
+          description: Signed, 5-min token binding trip, pickup/drop-off fractions and fare; required by createBooking
+        match_token_expires_at: { $ref: '#/components/schemas/Timestamp' }
+        trip_id: { $ref: '#/components/schemas/Uuid' }
+        tier: { type: string, enum: [A, B], description: 'A = meet on route, B = driver detours' }
+        driver: { $ref: '#/components/schemas/PublicProfile' }
+        vehicle: { $ref: '#/components/schemas/VehicleSummary' }
+        pickup: { $ref: '#/components/schemas/MatchPoint' }
+        dropoff: { $ref: '#/components/schemas/MatchPoint' }
+        departure_at: { $ref: '#/components/schemas/Timestamp' }
+        est_pickup_at: { $ref: '#/components/schemas/Timestamp' }
+        est_dropoff_at: { $ref: '#/components/schemas/Timestamp' }
+        seats_available: { type: integer, minimum: 0, maximum: 1000000 }
+        detour_m: { type: integer, minimum: 0, maximum: 1000000 }
+        fare: { $ref: '#/components/schemas/FareQuote' }
+        badges: { type: array, items: { $ref: '#/components/schemas/MatchBadge' } }
+    SearchResponse:
+      type: object
+      required: [results, searched_at]
+      properties:
+        results: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/MatchResult' } }
+        searched_at: { $ref: '#/components/schemas/Timestamp' }
+    TripPublic:
+      type: object
+      required:
+        [
+          id,
+          status,
+          departure_at,
+          est_arrival_at,
+          origin,
+          destination,
+          polyline,
+          driver,
+          vehicle,
+          seats_available,
+          women_only,
+          org_only,
+        ]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        status: { $ref: '#/components/schemas/TripStatus' }
+        departure_at: { $ref: '#/components/schemas/Timestamp' }
+        est_arrival_at: { $ref: '#/components/schemas/Timestamp' }
+        origin: { $ref: '#/components/schemas/NamedPoint' }
+        destination: { $ref: '#/components/schemas/NamedPoint' }
+        polyline: { $ref: '#/components/schemas/EncodedPolyline' }
+        driver: { $ref: '#/components/schemas/PublicProfile' }
+        vehicle: { $ref: '#/components/schemas/VehicleSummary' }
+        seats_available: { type: integer, minimum: 0, maximum: 1000000 }
+        women_only: { type: boolean }
+        org_only: { type: boolean }
+
+    # ── bookings ──
+    BookingStatus:
+      type: string
+      enum:
+        [
+          requested,
+          accepted,
+          driver_en_route,
+          arrived,
+          picked_up,
+          completed,
+          cancelled_by_rider,
+          cancelled_by_driver,
+          no_show,
+          declined,
+          expired,
+        ]
+    BookingCreate:
+      type: object
+      required: [match_token]
+      properties:
+        match_token: { type: string }
+        seats: { type: integer, minimum: 1, maximum: 2, default: 1 }
+    Booking:
+      type: object
+      required:
+        [
+          id,
+          trip_id,
+          status,
+          viewer_role,
+          seats,
+          rider,
+          driver,
+          vehicle,
+          pickup,
+          dropoff,
+          departure_at,
+          est_pickup_at,
+          est_dropoff_at,
+          fare,
+          captured_kobo,
+          refunded_kobo,
+          timestamps,
+          flags,
+          can,
+          version,
+        ]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        trip_id: { $ref: '#/components/schemas/Uuid' }
+        status: { $ref: '#/components/schemas/BookingStatus' }
+        viewer_role:
+          { type: string, enum: [rider, driver], description: The caller's side of this booking }
+        seats: { type: integer, minimum: 0, maximum: 1000000 }
+        rider: { $ref: '#/components/schemas/PublicProfile' }
+        driver: { $ref: '#/components/schemas/PublicProfile' }
+        vehicle: { $ref: '#/components/schemas/VehicleSummary' }
+        pickup: { $ref: '#/components/schemas/MatchPoint' }
+        dropoff: { $ref: '#/components/schemas/MatchPoint' }
+        departure_at: { $ref: '#/components/schemas/Timestamp' }
+        est_pickup_at: { $ref: '#/components/schemas/Timestamp' }
+        est_dropoff_at: { $ref: '#/components/schemas/Timestamp' }
+        fare: { $ref: '#/components/schemas/FareQuote' }
+        captured_kobo: { $ref: '#/components/schemas/Kobo' }
+        refunded_kobo: { $ref: '#/components/schemas/Kobo' }
+        pin:
+          type: [string, 'null']
+          pattern: '^\d{4}$'
+          description: Rider only, from `accepted` until `picked_up`; always null for the driver
+        pin_attempts_left: { type: [integer, 'null'], description: Driver only while `arrived` }
+        expires_at:
+          {
+            type: [string, 'null'],
+            format: date-time,
+            description: Request expiry while `requested`,
+          }
+        wait_deadline_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the driver may mark no-show (while `arrived`)
+        cancel_reason: { type: [string, 'null'] }
+        timestamps:
+          type: object
+          properties:
+            requested_at: { $ref: '#/components/schemas/Timestamp' }
+            accepted_at: { type: [string, 'null'], format: date-time }
+            en_route_at: { type: [string, 'null'], format: date-time }
+            arrived_at: { type: [string, 'null'], format: date-time }
+            picked_up_at: { type: [string, 'null'], format: date-time }
+            completed_at: { type: [string, 'null'], format: date-time }
+            cancelled_at: { type: [string, 'null'], format: date-time }
+        flags:
+          type: array
+          items:
+            { type: string, enum: [geo_unverified, early_dropoff, auto_completed, pin_override] }
+        rating_given: { type: boolean }
+        can:
+          type: object
+          description: Server-computed allowed actions for the caller — render buttons from this, not from status
+          required:
+            [
+              cancel,
+              accept,
+              decline,
+              arrive,
+              verify_pin,
+              no_show,
+              drop_off,
+              confirm_boarded,
+              confirm_dropoff,
+              chat,
+              rate,
+            ]
+          properties:
+            cancel: { type: boolean }
+            accept: { type: boolean }
+            decline: { type: boolean }
+            arrive: { type: boolean }
+            verify_pin: { type: boolean }
+            no_show: { type: boolean }
+            drop_off: { type: boolean }
+            confirm_boarded: { type: boolean }
+            confirm_dropoff: { type: boolean }
+            chat: { type: boolean }
+            rate: { type: boolean }
+        version: { type: integer, minimum: 0, maximum: 1000000 }
+    BookingPage:
+      type: object
+      required: [results, next_cursor]
+      properties:
+        results: { type: array, items: { $ref: '#/components/schemas/Booking' } }
+        next_cursor: { type: [string, 'null'] }
+    BookingEvent:
+      type: object
+      required: [id, event_type, actor_role, created_at]
+      properties:
+        id: { type: integer, format: int64, minimum: 1 }
+        event_type: { type: string, enum: [transition, pin_attempt, refund, flag, note] }
+        from_status: { oneOf: [{ $ref: '#/components/schemas/BookingStatus' }, { type: 'null' }] }
+        to_status: { oneOf: [{ $ref: '#/components/schemas/BookingStatus' }, { type: 'null' }] }
+        actor_role: { type: string, enum: [rider, driver, system, ops] }
+        reason: { type: [string, 'null'] }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    CancellationQuote:
+      type: object
+      required: [fee_kobo, refund_kobo, policy]
+      properties:
+        fee_kobo: { $ref: '#/components/schemas/Kobo' }
+        refund_kobo: { $ref: '#/components/schemas/Kobo' }
+        policy: { type: string, enum: [free, late_cancel, no_show_rate, driver_cancel] }
+        explanation:
+          {
+            type: string,
+            examples: ['Your driver is on the way, so a 25% late-cancellation fee applies.'],
+          }
+    ReasonInput:
+      type: object
+      properties:
+        reason: { type: string, maxLength: 300 }
+    CancelInput:
+      type: object
+      required: [reason_code]
+      properties:
+        reason_code:
+          type: string
+          enum:
+            [
+              plans_changed,
+              found_other_ride,
+              driver_late,
+              driver_asked,
+              safety,
+              rider_not_suitable,
+              vehicle_problem,
+              other,
+            ]
+        note: { type: string, maxLength: 300 }
+        expected_fee_kobo:
+          $ref: '#/components/schemas/Kobo'
+          description: Fee shown to the user; if the server's fee is higher the cancel fails with `quote_changed`
+    PinInput:
+      type: object
+      required: [pin]
+      properties:
+        pin: { type: string, pattern: '^\d{4}$' }
+        location: { $ref: '#/components/schemas/LatLng' }
+        recorded_at: { $ref: '#/components/schemas/Timestamp' }
+    MessageInput:
+      type: object
+      required: [body, client_id]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 500 }
+        client_id:
+          { $ref: '#/components/schemas/Uuid', description: Dedupes retries / optimistic sends }
+    Message:
+      type: object
+      required: [id, client_id, sender_role, body, kind, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        client_id: { $ref: '#/components/schemas/Uuid' }
+        sender_role: { type: string, enum: [rider, driver, system] }
+        body: { type: string }
+        kind: { type: string, enum: [text, quick_reply, system] }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    MessagePage:
+      type: object
+      required: [results, next_cursor]
+      properties:
+        results: { type: array, items: { $ref: '#/components/schemas/Message' } }
+        next_cursor: { type: [string, 'null'] }
+    RatingTag:
+      type: string
+      enum:
+        [
+          punctual,
+          safe_driving,
+          friendly,
+          clean_car,
+          good_conversation,
+          quiet_ride,
+          late,
+          unsafe_driving,
+          rude,
+          dirty_car,
+          wrong_route,
+        ]
+    RatingInput:
+      type: object
+      required: [stars]
+      properties:
+        stars: { type: integer, minimum: 1, maximum: 5 }
+        tags:
+          {
+            type: array,
+            uniqueItems: true,
+            maxItems: 5,
+            items: { $ref: '#/components/schemas/RatingTag' },
+          }
+        comment: { type: string, maxLength: 500 }
+    ShareLink:
+      type: object
+      required: [url, expires_at]
+      properties:
+        url: { type: string, format: uri, examples: ['https://orbyt.ng/t/k7Qp2vX9mR4tL8wZ'] }
+        expires_at: { $ref: '#/components/schemas/Timestamp' }
+        sent_to: { type: integer, description: Number of emergency contacts texted }
+    SharedTripView:
+      type: object
+      required: [status, rider_first_name, driver_first_name, vehicle]
+      properties:
+        status: { $ref: '#/components/schemas/BookingStatus' }
+        rider_first_name: { type: string }
+        driver_first_name: { type: string }
+        vehicle: { $ref: '#/components/schemas/VehicleSummary' }
+        last_location: { oneOf: [{ $ref: '#/components/schemas/LatLng' }, { type: 'null' }] }
+        last_location_at: { type: [string, 'null'], format: date-time }
+        pickup_label: { type: string }
+        dropoff_label: { type: string }
+        est_dropoff_at: { type: [string, 'null'], format: date-time }
+    DisputeInput:
+      type: object
+      required: [reason, description]
+      properties:
+        reason:
+          {
+            type: string,
+            enum: [charged_not_picked_up, wrong_fare, unfair_no_show, driver_no_show, other],
+          }
+        description: { type: string, minLength: 10, maxLength: 1000 }
+
+    # ── plans ──
+    PlanCreate:
+      type: object
+      required: [match_token, days_of_week, ends_on]
+      properties:
+        match_token: { type: string, description: From a search result on one of the route's trips }
+        days_of_week:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Weekday' }
+        ends_on: { type: string, format: date, description: Max 4 weeks ahead (renewable) }
+        seats: { type: integer, minimum: 1, maximum: 2, default: 1 }
+    Plan:
+      type: object
+      required:
+        [
+          id,
+          status,
+          route_id,
+          driver,
+          pickup,
+          dropoff,
+          departure_time,
+          days_of_week,
+          starts_on,
+          ends_on,
+          seats,
+          fare_per_day,
+        ]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        status: { type: string, enum: [pending_driver, active, paused, ended, rejected] }
+        route_id: { $ref: '#/components/schemas/Uuid' }
+        driver: { $ref: '#/components/schemas/PublicProfile' }
+        rider: { $ref: '#/components/schemas/PublicProfile' }
+        pickup: { $ref: '#/components/schemas/MatchPoint' }
+        dropoff: { $ref: '#/components/schemas/MatchPoint' }
+        departure_time: { $ref: '#/components/schemas/TimeOfDay' }
+        days_of_week: { type: array, items: { $ref: '#/components/schemas/Weekday' } }
+        starts_on: { type: string, format: date }
+        ends_on: { type: string, format: date }
+        skipped_dates: { type: array, items: { type: string, format: date } }
+        seats: { type: integer, minimum: 0, maximum: 1000000 }
+        fare_per_day: { $ref: '#/components/schemas/FareQuote' }
+
+    # ── wallet ──
+    Wallet:
+      type: object
+      required: [available_kobo, held_kobo, promo_kobo, currency, version]
+      properties:
+        available_kobo: { $ref: '#/components/schemas/Kobo' }
+        held_kobo: { $ref: '#/components/schemas/Kobo', description: Reserved for active bookings }
+        promo_kobo:
+          { $ref: '#/components/schemas/Kobo', description: Non-withdrawable credit, spent first }
+        currency: { type: string, const: NGN }
+        version: { type: integer, minimum: 0, maximum: 1000000 }
+    WalletTransaction:
+      type: object
+      required: [id, kind, amount_kobo, description, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        kind:
+          {
+            type: string,
+            enum:
+              [topup, hold, release, capture, refund, promo_credit, subsidy, payout, adjustment],
+          }
+        amount_kobo: { $ref: '#/components/schemas/SignedKobo' }
+        description: { type: string, examples: ['Ride: Kubwa → CBD with Amaka'] }
+        booking_id: { oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }] }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    WalletTransactionPage:
+      type: object
+      required: [results, next_cursor]
+      properties:
+        results: { type: array, items: { $ref: '#/components/schemas/WalletTransaction' } }
+        next_cursor: { type: [string, 'null'] }
+    TopUpCreate:
+      type: object
+      required: [amount_kobo, channel]
+      properties:
+        amount_kobo:
+          type: integer
+          format: int64
+          minimum: 50000
+          maximum: 50000000
+          description: ₦500 – ₦500,000
+        channel: { type: string, enum: [card, bank_transfer, ussd] }
+    TopUp:
+      type: object
+      required: [reference, status, amount_kobo, channel]
+      properties:
+        reference: { type: string, examples: [orb_tu_8f2k1c] }
+        status: { type: string, enum: [initiated, pending, success, failed, abandoned] }
+        amount_kobo: { $ref: '#/components/schemas/Kobo' }
+        fee_kobo: { $ref: '#/components/schemas/Kobo' }
+        channel: { type: string, enum: [card, bank_transfer, ussd] }
+        authorization_url:
+          {
+            type: [string, 'null'],
+            format: uri,
+            description: Open in an in-app browser (card/USSD),
+          }
+        bank_transfer:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [bank_name, account_number, account_name, expires_at]
+              properties:
+                bank_name: { type: string }
+                account_number: { type: string, pattern: '^\d{10}$' }
+                account_name: { type: string }
+                expires_at: { $ref: '#/components/schemas/Timestamp' }
+
+    # ── safety ──
+    SosCreate:
+      type: object
+      required: [location]
+      properties:
+        booking_id: { $ref: '#/components/schemas/Uuid' }
+        trip_id: { $ref: '#/components/schemas/Uuid' }
+        location: { $ref: '#/components/schemas/LatLng' }
+        recorded_at: { $ref: '#/components/schemas/Timestamp' }
+    SosEvent:
+      type: object
+      required: [id, status, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        status: { type: string, enum: [open, acknowledged, resolved] }
+        contacts_notified: { type: integer, minimum: 0, maximum: 1000000 }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        acknowledged_at: { type: [string, 'null'], format: date-time }
+    IncidentCategory:
+      type: string
+      enum:
+        [
+          safety_physical,
+          sexual_harassment,
+          harassment,
+          dangerous_driving,
+          vehicle_mismatch,
+          payment,
+          lost_item,
+          dispute,
+          other,
+        ]
+    IncidentCreate:
+      type: object
+      required: [category, description]
+      properties:
+        category: { $ref: '#/components/schemas/IncidentCategory' }
+        description: { type: string, minLength: 10, maxLength: 2000 }
+        booking_id: { $ref: '#/components/schemas/Uuid' }
+        subject_user_id: { $ref: '#/components/schemas/Uuid' }
+    Incident:
+      type: object
+      required: [id, category, status, description, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        category: { $ref: '#/components/schemas/IncidentCategory' }
+        status: { type: string, enum: [open, triaged, investigating, resolved, closed] }
+        description: { type: string }
+        booking_id: { oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }] }
+        outcome: { type: [string, 'null'], description: Shown to the reporter when resolved }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+
+    # ── config / realtime ──
+    AppConfig:
+      type: object
+      required: [min_app_version, support_phone, emergency_number, booking, realtime, wallet, fare]
+      properties:
+        min_app_version:
+          type: object
+          required: [ios, android]
+          properties:
+            ios: { type: string }
+            android: { type: string }
+        support_phone: { $ref: '#/components/schemas/PhoneE164NG' }
+        emergency_number: { type: string, examples: ['112'] }
+        booking:
+          type: object
+          required:
+            [
+              request_ttl_min,
+              late_cancel_window_min,
+              wait_grace_s,
+              arrive_geofence_m,
+              pin_max_attempts,
+            ]
+          properties:
+            request_ttl_min: { type: integer, minimum: 0, maximum: 1000000, examples: [15] }
+            late_cancel_window_min: { type: integer, minimum: 0, maximum: 1000000, examples: [30] }
+            wait_grace_s: { type: integer, minimum: 0, maximum: 1000000, examples: [180] }
+            arrive_geofence_m: { type: integer, minimum: 0, maximum: 1000000, examples: [150] }
+            pin_max_attempts: { type: integer, minimum: 0, maximum: 1000000, examples: [5] }
+        realtime:
+          type: object
+          description: Driver location cadence (docs/ARCHITECTURE.md §7.4)
+          required:
+            [moving_s, crawling_s, stationary_s, approaching_s, low_battery_pct, batch_upload_s]
+          properties:
+            moving_s: { type: integer, minimum: 0, maximum: 1000000, examples: [5] }
+            crawling_s: { type: integer, minimum: 0, maximum: 1000000, examples: [10] }
+            stationary_s: { type: integer, minimum: 0, maximum: 1000000, examples: [30] }
+            approaching_s: { type: integer, minimum: 0, maximum: 1000000, examples: [3] }
+            low_battery_pct: { type: integer, minimum: 0, maximum: 1000000, examples: [20] }
+            batch_upload_s: { type: integer, minimum: 0, maximum: 1000000, examples: [30] }
+        wallet:
+          type: object
+          required: [min_topup_kobo, min_payout_kobo]
+          properties:
+            min_topup_kobo: { $ref: '#/components/schemas/Kobo' }
+            min_payout_kobo: { $ref: '#/components/schemas/Kobo' }
+        fare:
+          type: object
+          required:
+            [version, platform_fee_flat_kobo, platform_fee_bps, min_fare_kobo, max_fare_kobo]
+          properties:
+            version: { type: integer, minimum: 0, maximum: 1000000 }
+            platform_fee_flat_kobo: { $ref: '#/components/schemas/Kobo' }
+            platform_fee_bps: { type: integer, minimum: 0, maximum: 1000000 }
+            min_fare_kobo: { $ref: '#/components/schemas/Kobo' }
+            max_fare_kobo: { $ref: '#/components/schemas/Kobo' }
+        service_area:
+          type: object
+          description: GeoJSON MultiPolygon of the matchable area
+          properties:
+            type: { type: string, const: MultiPolygon }
+            coordinates: { type: array, items: {} }
+    RealtimeTicket:
+      type: object
+      required: [ticket, url, expires_in_s]
+      properties:
+        ticket: { type: string }
+        url: { type: string, format: uri, examples: ['wss://api.orbyt.ng/ws/v1/'] }
+        expires_in_s: { type: integer, minimum: 0, maximum: 1000000, examples: [60] }

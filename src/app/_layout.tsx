@@ -16,6 +16,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useShallow } from 'zustand/react/shallow';
 
+import { onSessionExpired } from '@/api/client';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { queryClient } from '@/lib/query-client';
 import { routeAccess, useSession } from '@/stores/session';
@@ -36,6 +37,17 @@ export default function RootLayout() {
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
+
+  // A failed token refresh means the session is gone: drop cached data and sign out
+  // (the Stack.Protected guards then route to welcome).
+  useEffect(
+    () =>
+      onSessionExpired(() => {
+        queryClient.clear();
+        useSession.getState().signOut();
+      }),
+    [],
+  );
 
   const ready = (fontsLoaded || !!fontError) && status !== 'loading';
 
